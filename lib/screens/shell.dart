@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/channel.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
+import '../services/picture_check.dart';
 import '../services/picture_in_picture.dart';
 import '../services/player_session.dart';
 import '../services/time_shift.dart';
@@ -45,6 +46,7 @@ class _ShellState extends State<Shell> {
     quality: _catalog.quality,
     onQualityChanged: _catalog.saveQuality,
     debug: _catalog.debug,
+    findPicture: findPicture,
     newTimeShift: (source, height) =>
         TimeShift(source: source, height: height, directory: _pauses),
   );

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:flutter_vlc_player_platform_interface/flutter_vlc_player_platform_interface.dart';
 import 'package:zappio/models/channel.dart';
+import 'package:zappio/services/picture_check.dart';
 import 'package:zappio/services/player_session.dart';
 import 'package:zappio/services/time_shift.dart';
 
@@ -73,10 +76,15 @@ void main() {
 
   String lastOpened() => vlc.opened.last.uri.split('/').last;
 
-  Future<void> begin(WidgetTester tester, {StreamQuality? quality}) async {
+  Future<void> begin(
+    WidgetTester tester, {
+    StreamQuality? quality,
+    Future<Uri?> Function(StreamSource, StreamQuality)? findPicture,
+  }) async {
     session = PlayerSession(
       onOpened: (_) {},
       quality: quality ?? StreamQuality.auto,
+      findPicture: findPicture,
       newTimeShift: (_, _) => shift = _FakeShift(),
     );
     addTearDown(session.dispose);
@@ -128,6 +136,42 @@ void main() {
     session.close();
     await tester.pump(const Duration(seconds: 10));
   }
+
+  testWidgets('image illisible : une autre qualité, ou le dire', (
+    tester,
+  ) async {
+    final hls = Channel(
+      name: 'M6',
+      sources: [
+        StreamSource(name: 'M6', url: Uri.parse('https://a.invalid/m.m3u8')),
+      ],
+    );
+    var answer = Completer<Uri?>();
+    await begin(tester, findPicture: (_, _) => answer.future);
+    session.open(hls);
+    await started(tester);
+    expect(vlc.opened, hasLength(1));
+    answer.complete(Uri.parse('https://a.invalid/540.m3u8'));
+    await started(tester);
+    expect(lastOpened(), '540.m3u8');
+    expect(vlc.opened, hasLength(2));
+    expect(session.notice, startsWith('Image absente'));
+
+    // Une réponse arrivée après un changement de chaîne ne compte plus.
+    answer = Completer();
+    session.retry();
+    await started(tester);
+    session.open(_tv);
+    answer.complete(Uri.parse('https://a.invalid/540.m3u8'));
+    await started(tester);
+    expect(lastOpened(), '1080');
+
+    answer = Completer()..completeError(const NoPicture());
+    session.open(hls);
+    await started(tester);
+    expect(session.failure, 'Cette chaîne n’envoie pas d’image.');
+    await finish(tester);
+  });
 
   testWidgets('la qualité choisie vaut pour les chaînes suivantes', (
     tester,

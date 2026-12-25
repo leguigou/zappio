@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/channel.dart';
 import 'diagnostics.dart';
 import 'labels.dart';
+import 'picture_check.dart';
 import 'time_shift.dart';
 
 enum PlayerMode { mini, expanded, fullscreen }
@@ -39,6 +40,7 @@ class PlayerSession extends ChangeNotifier {
     this.onQualityChanged,
     this.debug = false,
     this.newTimeShift,
+    this.findPicture,
   });
 
   /// Appelé à chaque nouvelle chaîne lancée.
@@ -48,6 +50,11 @@ class PlayerSession extends ChangeNotifier {
   /// Prépare la copie d'un direct pendant une pause. Sans elle, la lecture
   /// reprend au direct.
   final TimeShift Function(StreamSource source, int? height)? newTimeShift;
+
+  /// Cherche une qualité dont l'image est lisible, quand celle de VLC ne l'est
+  /// pas. Voir `picture_check.dart`.
+  final Future<Uri?> Function(StreamSource source, StreamQuality quality)?
+  findPicture;
 
   /// Mode diagnostic : VLC détaille ce qu'il fait dans le journal d'Android.
   bool debug;
@@ -404,6 +411,30 @@ class PlayerSession extends ChangeNotifier {
       source.url.toString(),
       vlcOptionsFor(source, _effective, debug: debug),
     );
+    if (findPicture != null && source.url.path.endsWith('.m3u8')) {
+      unawaited(_checkPicture(source));
+    }
+  }
+
+  /// Pendant que la chaîne démarre, pour ne pas la retarder.
+  Future<void> _checkPicture(StreamSource source) async {
+    final opened = _controller;
+    final Uri? better;
+    try {
+      better = await findPicture!(source, _effective);
+    } on NoPicture {
+      if (_controller == opened) _fail('Cette chaîne n’envoie pas d’image.');
+      return;
+    } on Exception catch (e) {
+      journal.add('Contrôle de l’image impossible : $e');
+      return;
+    }
+    if (better == null || _controller != opened || _shift != null) return;
+    journal.add('Pas d’image dans cette qualité, passage à $better');
+    _release();
+    _open('$better', vlcOptionsFor(source, _effective, debug: debug));
+    _setNotice('Image absente : passage à une autre qualité');
+    notifyListeners();
   }
 
   void _open(String url, List<String> options) {
