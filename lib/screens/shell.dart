@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/channel.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
+import '../services/picture_in_picture.dart';
 import '../services/player_session.dart';
 import '../services/updates.dart';
 import '../theme.dart';
@@ -41,6 +42,7 @@ class _ShellState extends State<Shell> {
     onQualityChanged: _catalog.saveQuality,
     debug: _catalog.debug,
   );
+  late final PictureInPicture _pip;
   final _searchFocus = FocusNode();
   _Tab _tab = _Tab.live;
 
@@ -49,6 +51,11 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    _pip = PictureInPicture(
+      _session,
+      // Un panneau ouvert masquerait la vidéo dans la petite fenêtre.
+      onEnter: () => Navigator.of(context).popUntil((r) => r.isFirst),
+    );
     _catalog.addListener(_applyDebug);
     _catalog.addListener(_startGuide);
     // Sans réseau, on cherchera au prochain lancement.
@@ -79,6 +86,7 @@ class _ShellState extends State<Shell> {
       ..removeListener(_startGuide)
       ..removeListener(_applyDebug);
     widget.guide.stop();
+    _pip.dispose();
     _session.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -117,7 +125,8 @@ class _ShellState extends State<Shell> {
     builder: (context, _) {
       if (_catalog.playlist == null) return _Welcome(catalog: _catalog);
       final current = _session.channel;
-      final fullscreen = _session.mode == PlayerMode.fullscreen;
+      final fullscreen =
+          _session.mode == PlayerMode.fullscreen || _session.inPictureInPicture;
       final showsMini = current != null && _session.mode == PlayerMode.mini;
       return PopScope(
         canPop: _session.mode == PlayerMode.mini && _tab == _Tab.live,
@@ -169,6 +178,7 @@ class _ShellState extends State<Shell> {
                   session: _session,
                   catalog: _catalog,
                   onSearch: _search,
+                  onPictureInPicture: _pip.enter,
                   onDiagnostic: () => showDiagnostic(
                     context,
                     _session,

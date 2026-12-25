@@ -1,10 +1,16 @@
 package fr.zappio.zappio
 
+import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
+import android.util.Rational
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -15,8 +21,32 @@ import java.io.File
 class UpdateProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
+    private var pipChannel: MethodChannel? = null
+    private var pipAllowed = false
+    private var pipRatio = Rational(16, 9)
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        pipChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zappio/pip").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "allow" -> {
+                        pipAllowed = call.argument<Boolean>("allowed") == true
+                        pipRatio = ratio(call.argument<Int>("width")!!, call.argument<Int>("height")!!)
+                        // Depuis Android 12, le système ouvre lui-même la fenêtre.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && pipSupported) {
+                            setPictureInPictureParams(pipParams())
+                        }
+                        result.success(null)
+                    }
+                    "enter" -> {
+                        enterPip()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zappio/updates")
             .setMethodCallHandler { call, result ->
                 if (call.method != "install") {
@@ -31,6 +61,43 @@ class MainActivity : FlutterActivity() {
                     result.error("fichier", e.message, null)
                 }
             }
+    }
+
+    private val pipSupported: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    /** Android refuse les fenêtres plus allongées que 2,39 pour 1. */
+    private fun ratio(width: Int, height: Int): Rational {
+        val value = width.toFloat() / height
+        return if (value in 0.42f..2.38f) Rational(width, height) else Rational(16, 9)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun pipParams(): PictureInPictureParams =
+        PictureInPictureParams.Builder().setAspectRatio(pipRatio).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAutoEnterEnabled(pipAllowed)
+        }.build()
+
+    private fun enterPip() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !pipSupported) return
+        try {
+            enterPictureInPictureMode(pipParams())
+        } catch (e: IllegalStateException) {
+            // Fenêtre interdite pour Zappio dans les réglages d'Android.
+            Log.w("Zappio", "Fenêtre flottante refusée", e)
+        }
+    }
+
+    /** Avant Android 12, c'est à nous d'ouvrir la fenêtre quand on quitte l'application. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipAllowed && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(active: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(active, newConfig)
+        pipChannel?.invokeMethod("changed", active)
     }
 
     /** Ouvre l'installateur, ou renvoie `false` après avoir ouvert le réglage qui l'autorise. */
@@ -50,7 +117,9 @@ class MainActivity : FlutterActivity() {
         startActivity(
             Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                .addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NO_USER_ACTION,
+                ),
         )
         return true
     }

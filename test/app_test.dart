@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zappio/app.dart';
 import 'package:zappio/models/channel.dart';
 import 'package:zappio/services/catalog.dart';
+import 'package:zappio/services/diagnostics.dart';
 import 'package:zappio/services/guide.dart';
 import 'package:zappio/services/guide_store.dart';
 import 'package:zappio/services/player_session.dart';
@@ -63,6 +64,7 @@ void main() {
     latest = '';
     offline = false;
     requested.clear();
+    journal.clear();
     updates = Updates(
       directory: Directory('${directory.path}/updates'),
       installedCode: 5,
@@ -286,6 +288,58 @@ void main() {
     await settle(tester);
     expect(find.text('Importer une adresse'), findsOneWidget);
     expect(find.textContaining('code 503'), findsOneWidget);
+  });
+
+  testWidgets('fenêtre flottante : la vidéo seule, puis tout revient', (
+    tester,
+  ) async {
+    const channel = MethodChannel('zappio/pip');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> changed(bool active) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall('changed', active)),
+        (_) {},
+      );
+      await settle(tester);
+    }
+
+    await start(tester);
+    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Info TV').last);
+    vlc.emit(VlcMediaEventType.playing, isPlaying: true);
+    await settle(tester);
+    expect((calls.last.arguments as Map)['allowed'], isTrue);
+    await tap(tester, find.byTooltip('Fenêtre flottante'));
+    expect(calls.last.method, 'enter');
+
+    await changed(true);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byTooltip('Plein écran'), findsNothing);
+    await changed(false);
+    expect(find.byTooltip('Plein écran'), findsOneWidget);
+    // La lecture n'a pas été relancée.
+    expect(vlc.opened, hasLength(1));
+  });
+
+  testWidgets('diagnostic proposé pendant l’attente', (tester) async {
+    await start(tester);
+    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Info TV').last);
+    await tester.pump(const Duration(seconds: 7));
+    expect(find.text('La chaîne tarde à répondre…'), findsOneWidget);
+    await tester.tap(find.byTooltip('Diagnostic'));
+    await settle(tester);
+    expect(find.text('Lecteur'), findsOneWidget);
+    expect(find.textContaining('Ouverture : Info TV'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
   });
 
   testWidgets('créer un groupe et y ranger un favori', (tester) async {

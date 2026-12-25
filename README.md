@@ -56,6 +56,8 @@ il faut désinstaller l'ancien avant d'installer le nouveau.
 | `lib/services/player_session.dart` | Lecture en cours avec libVLC, qualité automatique |
 | `lib/services/guide.dart` | Guide TV : téléchargement et émission en cours |
 | `lib/services/guide_store.dart` | Base SQLite du guide |
+| `lib/services/diagnostics.dart` | Journal du lecteur et contrôle d'un flux |
+| `lib/services/picture_in_picture.dart` | Fenêtre flottante, avec `MainActivity.kt` |
 | `lib/services/updates.dart` | Mises à jour depuis le dépôt d'APK |
 | `lib/screens/shell.dart` | Onglets et navigation |
 | `lib/screens/player_panel.dart` | Page de lecture, plein écran et mini-lecteur |

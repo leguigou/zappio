@@ -22,6 +22,7 @@ class PlayerPanel extends StatelessWidget {
     required this.catalog,
     required this.onSearch,
     required this.onDiagnostic,
+    required this.onPictureInPicture,
   });
 
   static const miniHeight = 68.0;
@@ -31,11 +32,14 @@ class PlayerPanel extends StatelessWidget {
   final Catalog catalog;
   final VoidCallback onSearch;
   final VoidCallback onDiagnostic;
+  final VoidCallback onPictureInPicture;
 
   @override
   Widget build(BuildContext context) {
     final channel = session.channel!;
-    final mode = session.mode;
+    final mode = session.inPictureInPicture
+        ? PlayerMode.fullscreen
+        : session.mode;
     final top = MediaQuery.paddingOf(context).top;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -91,6 +95,7 @@ class PlayerPanel extends StatelessWidget {
                 session: session,
                 channel: channel,
                 onDiagnostic: onDiagnostic,
+                onPictureInPicture: onPictureInPicture,
               ),
             ),
           ],
@@ -105,11 +110,13 @@ class _VideoSurface extends StatefulWidget {
     required this.session,
     required this.channel,
     required this.onDiagnostic,
+    required this.onPictureInPicture,
   });
 
   final PlayerSession session;
   final Channel channel;
   final VoidCallback onDiagnostic;
+  final VoidCallback onPictureInPicture;
 
   @override
   State<_VideoSurface> createState() => _VideoSurfaceState();
@@ -123,10 +130,13 @@ class _VideoSurfaceState extends State<_VideoSurface> {
   @override
   Widget build(BuildContext context) {
     final controller = session.controller;
-    final mini = session.mode == PlayerMode.mini;
+    // Sans commandes ni texte dans les deux petits formats.
+    final mini = session.mode == PlayerMode.mini || session.inPictureInPicture;
     final failure = session.failure;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(mini ? 8 : 0),
+      borderRadius: BorderRadius.circular(
+        mini && !session.inPictureInPicture ? 8 : 0,
+      ),
       child: ColoredBox(
         color: Colors.black,
         child: Stack(
@@ -250,6 +260,17 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                 ),
               ],
               const Spacer(),
+              if (live)
+                IconButton(
+                  tooltip: 'Fenêtre flottante',
+                  icon: const Icon(
+                    Icons.picture_in_picture_alt,
+                    shadows: _shadow,
+                  ),
+                  iconSize: 26,
+                  color: Colors.white,
+                  onPressed: widget.onPictureInPicture,
+                ),
               // Aussi pendant l'attente ou en panne : c'est là qu'on veut
               // essayer une autre qualité.
               _QualityButton(session: session),

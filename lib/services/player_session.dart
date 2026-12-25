@@ -76,6 +76,7 @@ class PlayerSession extends ChangeNotifier {
   StreamSource? _source;
   VlcPlayerController? _controller;
   PlayerMode _mode = PlayerMode.mini;
+  bool _inPictureInPicture = false;
   bool _started = false;
   bool _muted = false;
   String? _failure;
@@ -114,6 +115,16 @@ class PlayerSession extends ChangeNotifier {
   StreamSource? get source => _source;
   VlcPlayerController? get controller => _controller;
   PlayerMode get mode => _mode;
+
+  /// La vidéo est seule, dans une petite fenêtre par-dessus les autres
+  /// applications.
+  bool get inPictureInPicture => _inPictureInPicture;
+  set inPictureInPicture(bool value) {
+    if (value == _inPictureInPicture) return;
+    _inPictureInPicture = value;
+    notifyListeners();
+  }
+
   bool get muted => _muted;
   bool get started => _started;
 
