@@ -92,9 +92,13 @@ enum StreamQuality {
   /// Beaucoup de flux contiennent eux-mêmes plusieurs qualités, entre
   /// lesquelles VLC choisit selon le débit. Ces options encadrent son choix.
   List<String> get vlcOptions => switch (this) {
-    auto => const [],
-    high => const [':adaptive-logic=highest'],
-    medium => const [':adaptive-maxheight=$mediumHeight'],
+    // Seul, VLC commence par la plus basse. On part de la meilleure :
+    // `PlayerSession` descend si l'image se fige.
+    auto || high => const [':adaptive-logic=highest'],
+    medium => const [
+      ':adaptive-logic=highest',
+      ':adaptive-maxheight=$mediumHeight',
+    ],
     low => const [':adaptive-logic=lowest'],
   };
 }

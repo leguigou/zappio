@@ -163,6 +163,14 @@ void main() {
     await finish(tester);
   });
 
+  test('VLC part de la meilleure image permise, sauf en qualité basse', () {
+    const best = ':adaptive-logic=highest';
+    expect(StreamQuality.auto.vlcOptions, [best]);
+    expect(StreamQuality.high.vlcOptions, [best]);
+    expect(StreamQuality.medium.vlcOptions, [best, ':adaptive-maxheight=720']);
+    expect(StreamQuality.low.vlcOptions, [':adaptive-logic=lowest']);
+  });
+
   testWidgets('auto : une longue coupure fait baisser la qualité', (
     tester,
   ) async {
