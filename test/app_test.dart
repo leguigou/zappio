@@ -289,6 +289,45 @@ void main() {
     expect(find.textContaining('code 503'), findsOneWidget);
   });
 
+  testWidgets('réglages : tout reste atteignable au-dessus des barres', (
+    tester,
+  ) async {
+    await start(tester);
+    // Petit écran, avec les barres d'Android en haut et en bas.
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.padding = const FakeViewPadding(top: 30, bottom: 48);
+    await settle(tester);
+    await tap(tester, find.byTooltip('Réglages'));
+    expect(find.textContaining('2  chaînes'), findsOneWidget);
+    // La lecture du disque se fait hors de l'horloge simulée.
+    Future<void> loaded() async {
+      for (var i = 0; i < 200 && catalog.loading; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await settle(tester);
+    }
+
+    await loaded();
+    await tap(tester, find.text('Actualiser'));
+    await loaded();
+    expect(requested, hasLength(2));
+
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await settle(tester);
+    expect(tester.getBottomLeft(find.text('Licences')).dy, lessThan(640 - 48));
+    await tap(tester, find.text('Mode diagnostic'));
+    expect(catalog.debug, isTrue);
+    await tap(tester, find.byTooltip('Actualiser le guide TV'));
+    await tester.drag(find.byType(ListView).last, const Offset(0, 600));
+    await settle(tester);
+    await tap(tester, find.byTooltip('Retour'));
+    expect(find.text('Mes favoris'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('glisser sur la vidéo règle le volume du téléphone', (
     tester,
   ) async {

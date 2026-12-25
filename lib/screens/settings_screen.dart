@@ -1,0 +1,449 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../services/catalog.dart';
+import '../services/guide.dart';
+import '../services/labels.dart';
+import '../services/updates.dart';
+import '../theme.dart';
+import '../widgets/brand.dart';
+import '../widgets/update_card.dart';
+import 'playlist_actions.dart';
+
+/// Réglages, ouverts par la roue dentée.
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({
+    super.key,
+    required this.catalog,
+    required this.updates,
+  });
+
+  final Catalog catalog;
+  final Updates updates;
+
+  static Future<void> open(
+    BuildContext context,
+    Catalog catalog,
+    Updates updates,
+  ) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => SettingsScreen(catalog: catalog, updates: updates),
+    ),
+  );
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  bool _refreshingGuide = false;
+  bool _checkingUpdates = false;
+
+  Catalog get _catalog => widget.catalog;
+
+  Future<void> _refreshGuide(Guide guide) async {
+    setState(() => _refreshingGuide = true);
+    await runLoading(
+      context,
+      guide.refresh,
+      failure: 'Le guide TV n’a pas pu être téléchargé.',
+    );
+    if (mounted) setState(() => _refreshingGuide = false);
+  }
+
+  Future<void> _checkUpdates() async {
+    setState(() => _checkingUpdates = true);
+    widget.updates.offerAgain();
+    await checkUpdates(context, widget.updates);
+    if (mounted) setState(() => _checkingUpdates = false);
+  }
+
+  Future<void> _setDebug(bool value) async {
+    await _catalog.saveDebug(value);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final guide = GuideScope.of(context);
+    final padding = MediaQuery.paddingOf(context);
+    return Scaffold(
+      body: Stack(
+        children: [
+          const BrandGlow(),
+          ListenableBuilder(
+            listenable: Listenable.merge([_catalog, widget.updates]),
+            builder: (context, _) => ListView(
+              // Rien ne passe sous la barre de navigation d'Android.
+              padding: EdgeInsets.only(
+                top: padding.top + 8,
+                bottom: padding.bottom + 24,
+              ),
+              children: [
+                const _Header(),
+                _buildPlaylist(),
+                _Card(
+                  children: [
+                    _Tile(
+                      icon: Icons.calendar_month_outlined,
+                      title: 'Guide TV',
+                      subtitle:
+                          '${Guide.sourceName} · ${guideStatus(guide.updatedAt)}',
+                      trailing: _RoundButton(
+                        tooltip: 'Actualiser le guide TV',
+                        icon: Icons.refresh,
+                        busy: _refreshingGuide,
+                        onPressed: () => _refreshGuide(guide),
+                      ),
+                    ),
+                  ],
+                ),
+                UpdateCard(updates: widget.updates),
+                _Card(
+                  children: [
+                    _Tile(
+                      icon: Icons.system_update,
+                      title: 'Zappio ${widget.updates.installedName}',
+                      subtitle: 'Rechercher une mise à jour',
+                      trailing: _RoundButton(
+                        tooltip: 'Rechercher une mise à jour',
+                        icon: Icons.refresh,
+                        busy: _checkingUpdates,
+                        onPressed: _checkUpdates,
+                      ),
+                    ),
+                    MergeSemantics(
+                      child: _Tile(
+                        icon: Icons.troubleshoot,
+                        title: 'Mode diagnostic',
+                        subtitle: 'Comprendre une chaîne qui ne se lance pas',
+                        onTap: () => _setDebug(!_catalog.debug),
+                        trailing: Switch(
+                          value: _catalog.debug,
+                          inactiveThumbColor: ZColors.muted,
+                          onChanged: _setDebug,
+                        ),
+                      ),
+                    ),
+                    _Tile(
+                      icon: Icons.info_outline,
+                      title: 'Licences',
+                      onTap: () => showLicensePage(
+                        context: context,
+                        applicationName: 'Zappio',
+                        applicationVersion: widget.updates.installedName,
+                      ),
+                      trailing: const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Icon(Icons.chevron_right, color: ZColors.muted),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPlaylist() {
+    final playlist = _catalog.playlist;
+    final loading = _catalog.loading;
+    final updated = _catalog.updatedAt;
+    return _Card(
+      highlighted: true,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'PLAYLIST',
+                style: TextStyle(
+                  color: ZColors.lime,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(height: 4),
+              if (playlist == null)
+                const Text(
+                  'Aucune chaîne',
+                  style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
+                )
+              else ...[
+                Text.rich(
+                  TextSpan(
+                    text: thousands(playlist.channels.length),
+                    style: const TextStyle(
+                      fontSize: 42,
+                      height: 1.15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                    children: const [
+                      TextSpan(
+                        text: '  chaînes',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    playlist.label,
+                    if (updated != null) shortDate(updated),
+                  ].join(' · '),
+                  style: const TextStyle(color: ZColors.muted),
+                ),
+              ],
+              const SizedBox(height: 18),
+              if (playlist?.url != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton.icon(
+                    onPressed: loading
+                        ? null
+                        : () => runLoading(context, _catalog.refresh),
+                    icon: loading
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh),
+                    label: Text(loading ? 'Chargement…' : 'Actualiser'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              Row(
+                spacing: 10,
+                children: [
+                  Expanded(
+                    child: _ImportButton(
+                      tooltip: 'Importer une adresse',
+                      icon: Icons.link,
+                      label: 'Autre adresse',
+                      onPressed: loading
+                          ? null
+                          : () => importFromUrl(context, _catalog),
+                    ),
+                  ),
+                  Expanded(
+                    child: _ImportButton(
+                      tooltip: 'Importer un fichier',
+                      icon: Icons.folder_open,
+                      label: 'Fichier',
+                      onPressed: loading
+                          ? null
+                          : () => importFromFile(context, _catalog),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 0, 20, 4),
+    child: Row(
+      spacing: 4,
+      children: [
+        IconButton(
+          tooltip: 'Retour',
+          iconSize: 28,
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pop(context),
+        ),
+        const Expanded(
+          child: Text(
+            'Réglages',
+            style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Bloc arrondi, dont les lignes sont séparées par un filet.
+class _Card extends StatelessWidget {
+  const _Card({required this.children, this.highlighted = false});
+
+  final List<Widget> children;
+
+  /// Teinté de citron, pour le bloc principal.
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            highlighted ? ZColors.active : ZColors.surface,
+            ZColors.surface,
+          ],
+          stops: const [0, 0.7],
+        ),
+        border: Border.all(color: ZColors.outline, width: 0.8),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (final (index, child) in children.indexed) ...[
+              if (index > 0)
+                const Divider(height: 1, indent: 74, color: ZColors.outline),
+              child,
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({
+    required this.icon,
+    required this.title,
+    required this.trailing,
+    this.subtitle,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: ZColors.active,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: ZColors.lime, size: 24),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    style: const TextStyle(fontSize: 14, color: ZColors.muted),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          trailing,
+        ],
+      ),
+    ),
+  );
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.tooltip,
+    required this.icon,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    style: IconButton.styleFrom(
+      backgroundColor: ZColors.surfaceHigh,
+      foregroundColor: Colors.white,
+    ),
+    onPressed: busy ? null : onPressed,
+    icon: busy
+        ? const SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Icon(icon),
+  );
+}
+
+class _ImportButton extends StatelessWidget {
+  const _ImportButton({
+    required this.tooltip,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: SizedBox(
+      height: 48,
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: ZColors.surfaceHigh,
+          foregroundColor: Colors.white,
+        ),
+        onPressed: onPressed,
+        icon: Icon(icon),
+        label: Text(label),
+      ),
+    ),
+  );
+}

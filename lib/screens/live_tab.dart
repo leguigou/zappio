@@ -9,7 +9,7 @@ import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/update_card.dart';
 import 'group_editor.dart';
-import 'playlist_actions.dart';
+import 'settings_screen.dart';
 
 /// Accueil : les favoris en grille, filtrables par groupe, puis ce qui passe
 /// en ce moment sur les autres chaînes.
@@ -74,11 +74,8 @@ class _LiveTabState extends State<LiveTab> {
                       tooltip: 'Réglages',
                       iconSize: 28,
                       icon: const Icon(Icons.settings_outlined),
-                      onPressed: () => showPlaylistSettings(
-                        context,
-                        catalog,
-                        widget.updates,
-                      ),
+                      onPressed: () =>
+                          SettingsScreen.open(context, catalog, widget.updates),
                     ),
                   ],
                 ),

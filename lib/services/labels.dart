@@ -46,8 +46,7 @@ String clock(DateTime time) {
 
 String guideStatus(DateTime? updated) {
   if (updated == null) return 'pas encore téléchargé';
-  final date = updated.toLocal();
-  return 'mis à jour le ${date.day}/${date.month} à ${clock(date)}';
+  return 'mis à jour le ${shortDate(updated)}';
 }
 
 /// Durée affichée comme sur un lecteur : `4:07`.
@@ -55,11 +54,16 @@ String delay(Duration duration) =>
     '${duration.inMinutes}:'
     '${'${duration.inSeconds % 60}'.padLeft(2, '0')}';
 
-String playlistStatus(DateTime? updated) {
-  if (updated == null) return '';
-  final date = updated.toLocal();
-  return '\nActualisée le ${date.day}/${date.month} à ${clock(date)}';
+String shortDate(DateTime date) {
+  final local = date.toLocal();
+  return '${local.day}/${local.month} à ${clock(local)}';
 }
+
+/// `11335` devient `11 335`.
+String thousands(int number) => '$number'.replaceAllMapped(
+  RegExp(r'(?<=\d)(?=(\d{3})+$)'),
+  (_) => '\u202f',
+);
 
 String timeRange(Programme programme) =>
     '${clock(programme.start)} – ${clock(programme.stop)}';

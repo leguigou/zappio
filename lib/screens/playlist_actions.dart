@@ -2,11 +2,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/catalog.dart';
-import '../services/guide.dart';
-import '../services/labels.dart';
 import '../services/playlist_repository.dart';
 import '../services/updates.dart';
-import '../theme.dart';
 
 /// Playlist publique chargée au premier lancement.
 const defaultPlaylist = 'https://iptv-org.github.io/iptv/index.m3u';
@@ -14,8 +11,9 @@ const defaultPlaylist = 'https://iptv-org.github.io/iptv/index.m3u';
 /// Exécute un chargement et affiche son éventuel échec.
 Future<void> runLoading(
   BuildContext context,
-  Future<void> Function() action,
-) async {
+  Future<void> Function() action, {
+  String failure = 'La playlist n’a pas pu être chargée.',
+}) async {
   final messenger = ScaffoldMessenger.of(context);
   String error;
   try {
@@ -24,7 +22,7 @@ Future<void> runLoading(
     error = e.message;
   } on Exception catch (e) {
     debugPrint('Échec de chargement : $e');
-    error = 'La playlist n’a pas pu être chargée.';
+    error = failure;
   }
   if (messenger.mounted) {
     messenger.showSnackBar(SnackBar(content: Text(error)));
@@ -51,7 +49,7 @@ Future<void> importFromFile(BuildContext context, Catalog catalog) =>
     });
 
 /// Cherche une mise à jour à la demande, et dit ce qu'il en est.
-Future<void> _checkUpdates(BuildContext context, Updates updates) async {
+Future<void> checkUpdates(BuildContext context, Updates updates) async {
   final messenger = ScaffoldMessenger.of(context);
   String? message;
   try {
@@ -64,119 +62,6 @@ Future<void> _checkUpdates(BuildContext context, Updates updates) async {
   if (message != null && messenger.mounted) {
     messenger.showSnackBar(SnackBar(content: Text(message)));
   }
-}
-
-/// Réglages, ouverts par la roue dentée.
-Future<void> showPlaylistSettings(
-  BuildContext context,
-  Catalog catalog,
-  Updates updates,
-) {
-  final playlist = catalog.playlist;
-  final guide = GuideScope.of(context);
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (sheet) {
-      Widget action(IconData icon, String label, VoidCallback run) => ListTile(
-        leading: Icon(icon),
-        title: Text(label),
-        enabled: !catalog.loading,
-        onTap: () {
-          Navigator.pop(sheet);
-          run();
-        },
-      );
-      return SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (playlist != null)
-              ListTile(
-                title: const Text(
-                  'Playlist',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  '${playlist.label} · ${playlist.channels.length} chaînes'
-                  '${playlistStatus(catalog.updatedAt)}',
-                  style: const TextStyle(color: ZColors.muted),
-                ),
-              ),
-            if (playlist?.url != null)
-              action(
-                Icons.refresh,
-                'Actualiser la playlist',
-                () => runLoading(context, catalog.refresh),
-              ),
-            action(
-              Icons.link,
-              'Importer une adresse',
-              () => importFromUrl(context, catalog),
-            ),
-            action(
-              Icons.folder_open,
-              'Importer un fichier',
-              () => importFromFile(context, catalog),
-            ),
-            ListTile(
-              title: const Text(
-                'Guide TV',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                '${Guide.sourceName} · ${guideStatus(guide.updatedAt)}',
-                style: const TextStyle(color: ZColors.muted),
-              ),
-            ),
-            action(
-              Icons.refresh,
-              'Actualiser le guide TV',
-              () => runLoading(context, guide.refresh),
-            ),
-            ListTile(
-              title: const Text(
-                'Application',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                'Zappio ${updates.installedName}',
-                style: const TextStyle(color: ZColors.muted),
-              ),
-            ),
-            action(Icons.system_update, 'Rechercher une mise à jour', () {
-              updates.offerAgain();
-              _checkUpdates(context, updates);
-            }),
-            StatefulBuilder(
-              builder: (_, setState) => SwitchListTile(
-                secondary: const Icon(Icons.troubleshoot),
-                title: const Text('Mode diagnostic'),
-                subtitle: const Text(
-                  'Pour comprendre une chaîne qui ne se lance pas',
-                  style: TextStyle(color: ZColors.muted),
-                ),
-                value: catalog.debug,
-                onChanged: (value) async {
-                  await catalog.saveDebug(value);
-                  if (sheet.mounted) setState(() {});
-                },
-              ),
-            ),
-            action(
-              Icons.info_outline,
-              'Licences',
-              () =>
-                  showLicensePage(context: context, applicationName: 'Zappio'),
-            ),
-          ],
-        ),
-      );
-    },
-  );
 }
 
 class _UrlDialog extends StatefulWidget {
