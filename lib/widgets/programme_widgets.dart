@@ -92,75 +92,177 @@ class ProgrammeSummary extends StatelessWidget {
   }
 }
 
-/// L'émission en cours en détail, puis les suivantes.
+/// Tout le programme à venir de la chaîne, jour par jour.
 Future<void> showProgrammes(BuildContext context, Channel channel) {
-  final programmes = GuideScope.of(context).upcoming(channel);
+  final guide = GuideScope.of(context);
+  final programmes = guide.upcoming(channel);
+  final now = guide.now();
+  String day(int index) => dayLabel(programmes[index].start, now);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => ListView(
+    builder: (context) => ListView.builder(
       shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-      children: [
-        Text(
-          channel.name,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-        ),
-        for (final (index, programme) in programmes.indexed)
-          _ProgrammeTile(programme: programme, detailed: index == 0),
-      ],
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        MediaQuery.paddingOf(context).bottom + 24,
+      ),
+      itemCount: programmes.length + 1,
+      itemBuilder: (_, position) {
+        if (position == 0) {
+          return Text(
+            channel.name,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          );
+        }
+        final index = position - 1;
+        final tile = _ProgrammeTile(
+          programme: programmes[index],
+          detailed: index == 0,
+          onTap: () => showProgramme(context, channel, programmes[index]),
+        );
+        if (index == 0 || day(index) == day(index - 1)) return tile;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: Text(
+                day(index),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            tile,
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// Détail d'une émission. [onWatch] propose de la regarder si elle passe en ce
+/// moment.
+Future<void> showProgramme(
+  BuildContext context,
+  Channel channel,
+  Programme programme, {
+  VoidCallback? onWatch,
+}) {
+  final now = GuideScope.read(context).now();
+  final airing = !programme.start.isAfter(now) && programme.stop.isAfter(now);
+  final details = [?programme.subtitle, ?programme.category].join(' · ');
+  const muted = TextStyle(fontSize: 16, color: ZColors.muted);
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (context) => SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        MediaQuery.paddingOf(context).bottom + 24,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Text(
+            programme.title,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          ),
+          Text(
+            '${channel.name} · ${dayLabel(programme.start, now)} · '
+            '${timeRange(programme)}',
+            style: const TextStyle(fontSize: 16, color: ZColors.lime),
+          ),
+          if (details.isNotEmpty) Text(details, style: muted),
+          Text(
+            programme.description ?? 'Pas de résumé pour cette émission.',
+            style: programme.description == null
+                ? muted
+                : const TextStyle(fontSize: 16),
+          ),
+          if (airing && onWatch != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  onWatch();
+                },
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Regarder'),
+              ),
+            ),
+        ],
+      ),
     ),
   );
 }
 
 class _ProgrammeTile extends StatelessWidget {
-  const _ProgrammeTile({required this.programme, required this.detailed});
+  const _ProgrammeTile({
+    required this.programme,
+    required this.detailed,
+    required this.onTap,
+  });
 
   final Programme programme;
   final bool detailed;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final details = [?programme.subtitle, ?programme.category].join(' · ');
     final description = programme.description;
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 60,
-            child: Text(
-              clock(programme.start),
-              style: TextStyle(
-                fontSize: 16,
-                color: detailed ? ZColors.lime : ZColors.muted,
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 60,
+              child: Text(
+                clock(programme.start),
+                style: TextStyle(
+                  fontSize: 16,
+                  color: detailed ? ZColors.lime : ZColors.muted,
+                ),
               ),
             ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  programme.title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    programme.title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                if (details.isNotEmpty)
-                  Text(details, style: const TextStyle(color: ZColors.muted)),
-                if (detailed && description != null) ...[
-                  const SizedBox(height: 6),
-                  Text(description),
+                  if (details.isNotEmpty)
+                    Text(details, style: const TextStyle(color: ZColors.muted)),
+                  if (detailed && description != null) ...[
+                    const SizedBox(height: 6),
+                    Text(description),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

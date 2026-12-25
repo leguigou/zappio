@@ -98,6 +98,9 @@ void main() {
       expect(current.description, "Toute l'actu");
       expect(current.progressAt(now), 0.5);
       final [_, film] = guide.upcoming(france3);
+      expect(guide.end, film.stop);
+      expect(guide.upcoming(france3, limit: 1), hasLength(1));
+      expect(guide.upcoming(france3, from: film.start), hasLength(1));
       expect(
         (film.title, film.subtitle, film.category),
         ('Film', 'Partie 1', 'Cinéma'),

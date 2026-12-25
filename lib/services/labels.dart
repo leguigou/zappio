@@ -44,6 +44,23 @@ String clock(DateTime time) {
       '${local.minute.toString().padLeft(2, '0')}';
 }
 
+/// « Aujourd’hui », « Demain », puis « Sam. 26 ».
+String dayLabel(DateTime day, DateTime now) {
+  final local = day.toLocal(), today = now.toLocal();
+  final days = DateTime.utc(
+    local.year,
+    local.month,
+    local.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+  return switch (days) {
+    0 => 'Aujourd’hui',
+    1 => 'Demain',
+    _ => '${_weekdays[local.weekday - 1]} ${local.day}',
+  };
+}
+
+const _weekdays = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
+
 String guideStatus(DateTime? updated) {
   if (updated == null) return 'pas encore téléchargé';
   return 'mis à jour le ${shortDate(updated)}';

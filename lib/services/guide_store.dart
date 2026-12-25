@@ -122,12 +122,23 @@ class GuideStore {
       row['channel'] as String: _programme(row),
   };
 
-  /// L'émission en cours puis les suivantes.
-  List<Programme> from(String channelId, DateTime now, {required int limit}) =>
-      [
-        for (final row in _following.select([channelId, _seconds(now), limit]))
-          _programme(row),
-      ];
+  /// L'émission en cours puis les suivantes, toutes si [limit] est absent.
+  List<Programme> from(String channelId, DateTime now, {int? limit}) => [
+    for (final row in _following.select([
+      channelId,
+      _seconds(now),
+      limit ?? -1,
+    ]))
+      _programme(row),
+  ];
+
+  /// Fin de la dernière émission.
+  DateTime? end() {
+    final seconds = _db
+        .select('SELECT MAX(stop) AS stop FROM programme')
+        .single['stop'];
+    return seconds == null ? null : _time(seconds);
+  }
 
   void close() => _db.close();
 

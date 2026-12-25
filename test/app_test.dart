@@ -250,6 +250,63 @@ void main() {
     expect(find.text('Le débat'), findsOneWidget);
   });
 
+  testWidgets('grille du programme TV : jours, détail et lecture', (
+    tester,
+  ) async {
+    String date(int day, int hour, [int minute = 0]) {
+      final utc = DateTime(2026, 12, day, hour, minute).toUtc();
+      return utc
+          .toIso8601String()
+          .replaceAll(RegExp('[^0-9]'), '')
+          .substring(0, 14);
+    }
+
+    GuideStore(guide.path)
+      ..replaceWith('''
+<tv><channel id="Info"><display-name>Info TV</display-name></channel>
+<programme start="${date(24, 20)}" stop="${date(24, 21)}" channel="Info"><title>Le journal</title><desc>Les titres du soir</desc></programme>
+<programme start="${date(24, 21)}" stop="${date(24, 23)}" channel="Info"><title>Le débat</title></programme>
+<programme start="${date(25, 20)}" stop="${date(25, 22)}" channel="Info"><title>Le film de Noël</title></programme>
+<programme start="${date(26, 7)}" stop="${date(26, 9)}" channel="Info"><title>Dessins animés</title></programme></tv>
+''')
+      ..close();
+    await start(tester);
+    await tap(tester, find.text('Guide'));
+    // Ouvert sur l'heure actuelle, 20:30, titre visible malgré le bord.
+    expect(tester.getTopLeft(find.text('Le journal').last).dx, lessThan(120));
+    expect(find.text('Le film de Noël'), findsNothing);
+
+    await tap(tester, find.text('Demain'));
+    expect(find.text('Le film de Noël'), findsOneWidget);
+    await tap(tester, find.text('Le film de Noël'));
+    expect(find.text('Info TV · Demain · 20:00 – 22:00'), findsOneWidget);
+    expect(find.text('Regarder'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+
+    for (final label in ['Sam. 26', 'Matin']) {
+      await tester.ensureVisible(find.text(label));
+      await tap(tester, find.text(label));
+    }
+    expect(find.text('Dessins animés'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Maintenant'));
+    await tap(tester, find.text('Maintenant'));
+    await tap(tester, find.text('Le journal').last);
+    expect(find.text('Les titres du soir'), findsOneWidget);
+    await tap(tester, find.text('Regarder'));
+    expect(vlc.opened.single.uri, 'https://example.invalid/info.m3u8');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('programme TV sans guide : proposer de le télécharger', (
+    tester,
+  ) async {
+    await start(tester);
+    await tap(tester, find.text('Guide'));
+    expect(find.text('Télécharger le programme'), findsOneWidget);
+  });
+
   testWidgets('choisir la qualité depuis le lecteur', (tester) async {
     await start(tester);
     await tap(tester, find.text('Explorer'));

@@ -42,6 +42,7 @@ class Guide extends ChangeNotifier {
   Future<void>? _refreshing;
   DateTime? _lastAttempt;
   Map<String, Programme> _airing = const {};
+  DateTime? _end;
 
   /// Identifiants du guide, dans l'ordre des numéros de chaîne.
   List<String> _ids = const [];
@@ -136,6 +137,7 @@ class Guide extends ChangeNotifier {
 
   void _readChannels() {
     final channels = _store!.channels();
+    _end = _store!.end();
     _ids = channels.keys.toList();
     _idByName = {
       for (final MapEntry(:key, :value) in channels.entries)
@@ -150,12 +152,17 @@ class Guide extends ChangeNotifier {
   Programme? current(Channel channel) => _airing[_idOf(channel)];
 
   /// L'émission en cours puis les suivantes.
-  List<Programme> upcoming(Channel channel, {int limit = 8}) {
+  ///
+  /// Sans [limit], jusqu'à la fin du guide. [from] remplace l'heure actuelle.
+  List<Programme> upcoming(Channel channel, {DateTime? from, int? limit}) {
     final id = _idOf(channel);
     return id == null
         ? const []
-        : _store?.from(id, now(), limit: limit) ?? const [];
+        : _store?.from(id, from ?? now(), limit: limit) ?? const [];
   }
+
+  /// Fin de la dernière émission connue, ou `null` si le guide est vide.
+  DateTime? get end => _end;
 
   /// Celles de [channels] que le guide connaît, dans son ordre.
   List<Channel> covered(List<Channel> channels) {
@@ -208,4 +215,8 @@ class GuideScope extends InheritedNotifier<Guide> {
 
   static Guide of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<GuideScope>()!.notifier!;
+
+  /// Comme [of], sans redessiner ensuite.
+  static Guide read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<GuideScope>()!.notifier!;
 }

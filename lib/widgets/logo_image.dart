@@ -10,7 +10,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 /// Wikimedia demande aux applications de s'identifier.
 const _headers = {'User-Agent': 'Zappio (Android)'};
 
-/// Même dossier que le cache par défaut du plugin, limité à 200 images : les
+/// Même dossier que le cache par défaut du plugin, limité à 1 000 images : les
 /// logos déjà téléchargés restent utilisables.
 final _logos = CacheManager(
   Config(DefaultCacheManager.key, maxNrOfCacheObjects: 1000),

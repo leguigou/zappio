@@ -17,9 +17,10 @@ import 'favorites_tab.dart';
 import 'live_tab.dart';
 import 'player_panel.dart';
 import 'playlist_actions.dart';
+import 'programme_tab.dart';
 import 'recents_tab.dart';
 
-enum _Tab { live, explore, favorites, recents }
+enum _Tab { live, programme, explore, favorites, recents }
 
 /// Ossature de l'application : onglets, navigation et lecteur par-dessus.
 class Shell extends StatefulWidget {
@@ -169,6 +170,11 @@ class _ShellState extends State<Shell> {
                       onExplore: () => _goTo(_Tab.explore),
                       onEditFavorites: () => _goTo(_Tab.favorites),
                     ),
+                    // Recréé à chaque ouverture, pour revenir à maintenant.
+                    if (_tab == _Tab.programme)
+                      ProgrammeTab(catalog: _catalog, onPlay: _play)
+                    else
+                      const SizedBox.shrink(),
                     ExploreTab(
                       catalog: _catalog,
                       current: current,
@@ -221,6 +227,10 @@ class _ShellState extends State<Shell> {
                       NavigationDestination(
                         icon: Icon(Icons.live_tv),
                         label: 'Direct',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.calendar_month_outlined),
+                        label: 'Guide',
                       ),
                       NavigationDestination(
                         icon: Icon(Icons.explore_outlined),
