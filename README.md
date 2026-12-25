@@ -19,7 +19,7 @@ Tests : `flutter test`
 
 [Android Zappio](https://github.com/leguigou/zappio/actions/workflows/android.yml)
 teste et compile l'application à chaque envoi. L'APK se télécharge en bas de la
-page de l'exécution (`zappio-android`, gardé 14 jours). Il ne contient que la
+page de l'exécution (gardé 14 jours). Il ne contient que la
 version 64 bits (`arm64-v8a`), pour réduire sa taille.
 
 Quand `main` reçoit une version de `pubspec.yaml` qui n'a pas encore de tag,

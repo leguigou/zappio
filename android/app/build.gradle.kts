@@ -31,8 +31,6 @@ android {
     packaging {
         // libVLC et Flutter peuvent embarquer chacun cette bibliothèque.
         jniLibs.pickFirsts += "lib/**/libc++_shared.so"
-        // Compresse libVLC dans l'APK : environ deux fois moins à télécharger.
-        jniLibs.useLegacyPackaging = true
     }
 
     signingConfigs {
