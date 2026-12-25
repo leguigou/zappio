@@ -18,7 +18,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # of the product and file versions while build-number is used as the build suffix.
 # Le numéro après le + augmente à chaque version. Il est parti de 2002 car la
 # 0.1.0 portait en réalité 2001.
-version: 0.2.2+2004
+version: 0.2.3+2005
 
 environment:
   sdk: ^3.14.4
@@ -40,7 +40,10 @@ dependencies:
   http: ^1.7.0
   shared_preferences: ^2.5.6
   file_picker: ^13.6.3
-  flutter_vlc_player: ^7.4.4
+  # Version figée : dans la 7.4.4, la partie Android n'écoute plus les messages
+  # envoyés par la partie Dart, et aucune chaîne ne démarre.
+  # Voir test/vlc_plugin_test.dart avant de la changer.
+  flutter_vlc_player: 7.4.3
   path_provider: ^2.1.7
   wakelock_plus: ^1.8.2
   flutter_svg: ^2.6.0

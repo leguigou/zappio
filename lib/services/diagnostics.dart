@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
@@ -157,12 +158,29 @@ Future<String> readSystemLog() async {
     final result = await Process.run('logcat', [
       '-d',
       '-t',
-      '400',
+      '4000',
       '-v',
       'time',
     ]).timeout(const Duration(seconds: 5));
-    return '${result.stdout}'.trim();
+    return withoutDisplayNoise('${result.stdout}');
   } on Exception catch (e) {
     return 'Journal d’Android illisible : $e';
   }
+}
+
+/// Messages d'affichage d'Android, écrits à chaque image : ils noient ceux de
+/// VLC.
+final _displayNoise = RegExp(
+  r'^\S+ \S+ \w/(VRI\[|SV\[|SurfaceView|SurfaceComposerClient|Surface |'
+  r'BLASTBufferQueue|HWUI|Insets|InputMethod|InputTransport|Ime|Choreographer)',
+);
+
+/// Garde les [keep] derniers messages utiles du journal d'Android.
+String withoutDisplayNoise(String log, {int keep = 400}) {
+  final lines = log
+      .trim()
+      .split('\n')
+      .where((line) => !_displayNoise.hasMatch(line))
+      .toList();
+  return lines.skip(max(0, lines.length - keep)).join('\n');
 }

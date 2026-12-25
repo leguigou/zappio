@@ -56,4 +56,17 @@ void main() {
       'avant http://tv.fr/…/12.ts après',
     );
   });
+
+  test('écarte les messages d’affichage du journal d’Android', () {
+    const vlc = '12-25 22:22:14.947 D/VLC     (  717): [0/1] core input: ouvre';
+    const error = '12-25 22:22:15.851 E/flutter (  717): Unhandled Exception';
+    const log =
+        '12-25 22:22:14.947 I/VRI[MainActivity]@38910de(  717): mWNT: t=0\n'
+        '$vlc\n'
+        '12-25 22:22:14.969 E/SurfaceComposerClient(  717): Could not call\n'
+        '12-25 22:22:14.970 I/Surface (  717): Creating surface\n'
+        '$error\n';
+    expect(withoutDisplayNoise(log), '$vlc\n$error');
+    expect(withoutDisplayNoise(log, keep: 1), error);
+  });
 }
