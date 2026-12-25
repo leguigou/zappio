@@ -71,8 +71,45 @@ void main() {
     answer = () => throw const SocketException('hors ligne');
     final second = await newCatalog();
     await second.restore();
-    second.showFavoritesOnly(true);
-    expect(names(second), ['Sport TV']);
+    expect(second.visible, hasLength(3));
+    expect([for (final c in second.favorites()) c.name], ['Sport TV']);
+  });
+
+  test('range, ordonne et retire les favoris', () async {
+    final catalog = await newCatalog();
+    await catalog.importUrl('https://example.invalid/list.m3u');
+    final [info, kids, sport] = catalog.visible;
+    for (final channel in [info, kids, sport]) {
+      await catalog.toggleFavorite(channel);
+    }
+    await catalog.moveFavorite(sport, before: info);
+    await catalog.createGroup('Famille');
+    await catalog.toggleInGroup('Famille', kids);
+    await catalog.toggleInGroup('Famille', info);
+
+    final restarted = await newCatalog();
+    await restarted.restore();
+    expect(restarted.favorites(), hasLength(3));
+    expect(restarted.favorites().first.name, 'Sport TV');
+    expect(
+      [for (final c in restarted.favorites(group: 'Famille')) c.name],
+      ['Télé Infos', 'Junior'],
+    );
+
+    // Un favori retiré puis remis ne revient pas dans ses anciens groupes.
+    await catalog.toggleFavorite(kids);
+    await catalog.toggleFavorite(kids);
+    expect(catalog.isInGroup('Famille', kids), isFalse);
+  });
+
+  test('récents : le dernier en tête, sans doublon', () async {
+    final catalog = await newCatalog();
+    await catalog.importUrl('https://example.invalid/list.m3u');
+    final [info, kids, _] = catalog.visible;
+    await catalog.addRecent(info);
+    await catalog.addRecent(kids);
+    await catalog.addRecent(info);
+    expect(catalog.recents, [info, kids]);
   });
 
   test('un import raté garde la playlist précédente', () async {

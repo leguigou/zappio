@@ -15,7 +15,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "fr.zappio.zappio"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -34,11 +33,24 @@ android {
         jniLibs.pickFirsts += "lib/**/libc++_shared.so"
     }
 
+    signingConfigs {
+        // Fournie par GitHub Actions (.github/workflows/android.yml).
+        System.getenv("ZAPPIO_RELEASE_KEYSTORE")?.let { keystore ->
+            create("publication") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("ZAPPIO_RELEASE_STORE_PASSWORD")
+                keyAlias = "zappio"
+                keyPassword = System.getenv("ZAPPIO_RELEASE_STORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Sans clé de publication, on signe avec la clé de développement :
+            // l'APK s'installe, mais ne met pas à jour une version publiée.
+            signingConfig = signingConfigs.findByName("publication")
+                ?: signingConfigs.getByName("debug")
             proguardFiles("proguard-rules.pro")
         }
     }

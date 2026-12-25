@@ -1,0 +1,228 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models/channel.dart';
+import '../services/catalog.dart';
+import '../services/player_session.dart';
+import '../theme.dart';
+import '../widgets/brand.dart';
+import 'explore_tab.dart';
+import 'favorites_tab.dart';
+import 'live_tab.dart';
+import 'player_panel.dart';
+import 'playlist_actions.dart';
+import 'recents_tab.dart';
+
+enum _Tab { live, explore, favorites, recents }
+
+/// Ossature de l'application : onglets, navigation et lecteur par-dessus.
+class Shell extends StatefulWidget {
+  const Shell({super.key, required this.catalog});
+
+  final Catalog catalog;
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  late final _session = PlayerSession(onOpened: widget.catalog.addRecent);
+  final _searchFocus = FocusNode();
+  _Tab _tab = _Tab.live;
+
+  Catalog get _catalog => widget.catalog;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) runLoading(context, _catalog.restore);
+    });
+  }
+
+  @override
+  void dispose() {
+    _session.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _goTo(_Tab tab) {
+    _searchFocus.unfocus();
+    _session.setMode(PlayerMode.mini);
+    setState(() => _tab = tab);
+  }
+
+  void _play(Channel channel) {
+    _searchFocus.unfocus();
+    _session.open(channel);
+  }
+
+  void _search() {
+    _goTo(_Tab.explore);
+    _searchFocus.requestFocus();
+  }
+
+  /// Retour : plein écran, puis page de lecture, puis accueil, puis sortie.
+  void _back() {
+    if (_session.mode == PlayerMode.fullscreen) {
+      _session.setMode(PlayerMode.expanded);
+    } else if (_session.mode == PlayerMode.expanded) {
+      _session.setMode(PlayerMode.mini);
+    } else {
+      _goTo(_Tab.live);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([_catalog, _session]),
+    builder: (context, _) {
+      if (_catalog.playlist == null) return _Welcome(catalog: _catalog);
+      final current = _session.channel;
+      final fullscreen = _session.mode == PlayerMode.fullscreen;
+      final showsMini = current != null && _session.mode == PlayerMode.mini;
+      return PopScope(
+        canPop: _session.mode == PlayerMode.mini && _tab == _Tab.live,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _back();
+        },
+        child: Scaffold(
+          body: Stack(
+            children: [
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: showsMini
+                      ? PlayerPanel.miniHeight + PlayerPanel.miniMargin
+                      : 0,
+                ),
+                child: IndexedStack(
+                  index: _tab.index,
+                  children: [
+                    LiveTab(
+                      catalog: _catalog,
+                      onPlay: _play,
+                      onExplore: () => _goTo(_Tab.explore),
+                      onEditFavorites: () => _goTo(_Tab.favorites),
+                    ),
+                    ExploreTab(
+                      catalog: _catalog,
+                      current: current,
+                      searchFocus: _searchFocus,
+                      onPlay: _play,
+                    ),
+                    FavoritesTab(
+                      catalog: _catalog,
+                      current: current,
+                      onPlay: _play,
+                    ),
+                    RecentsTab(
+                      catalog: _catalog,
+                      current: current,
+                      onPlay: _play,
+                    ),
+                  ],
+                ),
+              ),
+              if (_catalog.loading)
+                const SafeArea(child: LinearProgressIndicator(minHeight: 3)),
+              if (current != null)
+                PlayerPanel(
+                  session: _session,
+                  catalog: _catalog,
+                  onSearch: _search,
+                ),
+            ],
+          ),
+          bottomNavigationBar: fullscreen
+              ? null
+              : DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: ZColors.surfaceHigh, width: 0.8),
+                    ),
+                  ),
+                  child: NavigationBar(
+                    height: 68,
+                    selectedIndex: _tab.index,
+                    onDestinationSelected: (i) => _goTo(_Tab.values[i]),
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.live_tv),
+                        label: 'Direct',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.explore_outlined),
+                        label: 'Explorer',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.favorite_border),
+                        label: 'Favoris',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.history),
+                        label: 'Récents',
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      );
+    },
+  );
+}
+
+/// Premier lancement : aucune playlist importée.
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.catalog});
+
+  final Catalog catalog;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      children: [
+        const BrandGlow(),
+        Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              children: [
+                const ZappioMark(height: 72),
+                const SizedBox(height: 20),
+                const Text(
+                  'Zappio',
+                  style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 32),
+                if (catalog.loading) ...[
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 16),
+                  const Text('Chargement des chaînes…'),
+                ] else ...[
+                  const Text(
+                    'Importez une playlist M3U pour voir ses chaînes.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 17, color: ZColors.muted),
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: () => importFromUrl(context, catalog),
+                    icon: const Icon(Icons.link),
+                    label: const Text('Importer une adresse'),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => importFromFile(context, catalog),
+                    icon: const Icon(Icons.folder_open),
+                    label: const Text('Importer un fichier'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}

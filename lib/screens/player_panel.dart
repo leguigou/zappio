@@ -1,0 +1,539 @@
+import 'package:flutter_vlc_player/flutter_vlc_player.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/channel.dart';
+import '../services/catalog.dart';
+import '../services/labels.dart';
+import '../services/player_session.dart';
+import '../theme.dart';
+import '../widgets/channel_widgets.dart';
+
+/// Le lecteur sous ses trois formes : page, plein écran et mini-lecteur.
+///
+/// La vidéo reste le même widget dans les trois cas et change seulement de
+/// place : recréer la vue native couperait la lecture.
+class PlayerPanel extends StatelessWidget {
+  const PlayerPanel({
+    super.key,
+    required this.session,
+    required this.catalog,
+    required this.onSearch,
+  });
+
+  static const miniHeight = 68.0;
+  static const miniMargin = 10.0;
+
+  final PlayerSession session;
+  final Catalog catalog;
+  final VoidCallback onSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    final channel = session.channel!;
+    final mode = session.mode;
+    final top = MediaQuery.paddingOf(context).top;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        final videoHeight = (size.width * 9 / 16).clamp(0.0, size.height * 0.6);
+        final video = switch (mode) {
+          PlayerMode.fullscreen => Offset.zero & size,
+          PlayerMode.expanded => Rect.fromLTWH(0, top, size.width, videoHeight),
+          PlayerMode.mini => Rect.fromLTWH(
+            miniMargin + 8,
+            size.height - miniMargin - miniHeight + 10,
+            (miniHeight - 20) * 16 / 9,
+            miniHeight - 20,
+          ),
+        };
+        return Stack(
+          children: [
+            if (mode == PlayerMode.mini)
+              Positioned(
+                left: miniMargin,
+                right: miniMargin,
+                bottom: miniMargin,
+                height: miniHeight,
+                child: _MiniBar(
+                  session: session,
+                  channel: channel,
+                  videoWidth: video.width,
+                ),
+              )
+            else
+              Positioned.fill(
+                child: Material(
+                  color: mode == PlayerMode.fullscreen
+                      ? Colors.black
+                      : ZColors.background,
+                  child: mode == PlayerMode.fullscreen
+                      ? null
+                      : Padding(
+                          padding: EdgeInsets.only(top: top + videoHeight),
+                          child: _Details(
+                            session: session,
+                            catalog: catalog,
+                            channel: channel,
+                            onSearch: onSearch,
+                          ),
+                        ),
+                ),
+              ),
+            Positioned.fromRect(
+              key: const ValueKey('video'),
+              rect: video,
+              child: _VideoSurface(session: session, channel: channel),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _VideoSurface extends StatefulWidget {
+  const _VideoSurface({required this.session, required this.channel});
+
+  final PlayerSession session;
+  final Channel channel;
+
+  @override
+  State<_VideoSurface> createState() => _VideoSurfaceState();
+}
+
+class _VideoSurfaceState extends State<_VideoSurface> {
+  bool _showControls = true;
+
+  PlayerSession get session => widget.session;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = session.controller;
+    final mini = session.mode == PlayerMode.mini;
+    final failure = session.failure;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(mini ? 8 : 0),
+      child: ColoredBox(
+        color: Colors.black,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (controller != null)
+              Center(
+                key: const ValueKey('vlc'),
+                child: VlcPlayer(
+                  // Une nouvelle vue native par tentative.
+                  key: ObjectKey(controller),
+                  controller: controller,
+                  aspectRatio: session.aspectRatio,
+                ),
+              ),
+            // Au-dessus de la vue native, qui capterait sinon les touches.
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: mini
+                  ? () => session.setMode(PlayerMode.expanded)
+                  : () => setState(() => _showControls = !_showControls),
+            ),
+            if (session.isWaiting)
+              Center(
+                child: SizedBox.square(
+                  dimension: mini ? 20 : 40,
+                  child: const CircularProgressIndicator(strokeWidth: 3),
+                ),
+              ),
+            if (failure != null)
+              mini
+                  ? const Icon(Icons.tv_off, color: ZColors.muted)
+                  : _buildFailure(failure),
+            if (!mini && (_showControls || failure != null)) ..._controls(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _controls() {
+    final fullscreen = session.mode == PlayerMode.fullscreen;
+    return [
+      Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: fullscreen ? 'Quitter le plein écran' : 'Réduire',
+                icon: Icon(
+                  fullscreen ? Icons.arrow_back : Icons.keyboard_arrow_down,
+                  shadows: _shadow,
+                ),
+                iconSize: 30,
+                color: Colors.white,
+                onPressed: () => session.setMode(
+                  fullscreen ? PlayerMode.expanded : PlayerMode.mini,
+                ),
+              ),
+              Expanded(
+                child: fullscreen
+                    ? Text(
+                        widget.channel.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          shadows: _shadow,
+                        ),
+                      )
+                    : const SizedBox(),
+              ),
+              if (session.started && session.failure == null)
+                const _LiveBadge(),
+            ],
+          ),
+        ),
+      ),
+      if (session.started && session.failure == null)
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+            child: Row(
+              children: [
+                _PlayButton(session: session, size: 32),
+                IconButton(
+                  tooltip: session.muted ? 'Remettre le son' : 'Couper le son',
+                  icon: Icon(
+                    session.muted ? Icons.volume_off : Icons.volume_up,
+                    shadows: _shadow,
+                  ),
+                  iconSize: 28,
+                  color: Colors.white,
+                  onPressed: session.toggleMute,
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: fullscreen
+                      ? 'Quitter le plein écran'
+                      : 'Plein écran',
+                  icon: Icon(
+                    fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                    shadows: _shadow,
+                  ),
+                  iconSize: 32,
+                  color: Colors.white,
+                  onPressed: () => session.setMode(
+                    fullscreen ? PlayerMode.expanded : PlayerMode.fullscreen,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _buildFailure(String message) {
+    final notes = widget.channel.notes.map(noteLabel).join(' · ');
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          Text(message, style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (notes.isNotEmpty)
+            Text(notes, style: const TextStyle(color: ZColors.muted)),
+          FilledButton(
+            onPressed: session.retry,
+            child: const Text('Réessayer'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Garde les commandes lisibles sur une image claire.
+const _shadow = [Shadow(blurRadius: 8, color: Colors.black)];
+
+class _LiveBadge extends StatelessWidget {
+  const _LiveBadge();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(
+      color: ZColors.lime,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: const Row(
+      spacing: 6,
+      children: [
+        Icon(Icons.circle, size: 9, color: Colors.black),
+        Text(
+          'DIRECT',
+          style: TextStyle(
+            color: Colors.black,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PlayButton extends StatelessWidget {
+  const _PlayButton({required this.session, required this.size});
+
+  final PlayerSession session;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = session.failure != null;
+    return IconButton(
+      tooltip: failed
+          ? 'Réessayer'
+          : session.isPlaying
+          ? 'Pause'
+          : 'Lecture',
+      icon: Icon(
+        failed
+            ? Icons.refresh
+            : session.isPlaying
+            ? Icons.pause
+            : Icons.play_arrow,
+        shadows: _shadow,
+      ),
+      iconSize: size,
+      color: Colors.white,
+      onPressed: session.togglePlay,
+    );
+  }
+}
+
+class _MiniBar extends StatelessWidget {
+  const _MiniBar({
+    required this.session,
+    required this.channel,
+    required this.videoWidth,
+  });
+
+  final PlayerSession session;
+  final Channel channel;
+
+  /// Place laissée à la vidéo, dessinée par-dessus.
+  final double videoWidth;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: ZColors.surfaceHigh,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: ZColors.outline, width: 0.8),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => session.setMode(PlayerMode.expanded),
+      child: Row(
+        children: [
+          SizedBox(width: videoWidth + 20),
+          if (session.isPlaying) ...[
+            const Icon(Icons.graphic_eq, color: ZColors.lime),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            child: Text(
+              channel.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            ),
+          ),
+          _PlayButton(session: session, size: 30),
+          IconButton(
+            tooltip: 'Arrêter',
+            icon: const Icon(Icons.close),
+            onPressed: session.close,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+enum _Zap { mine, similar }
+
+class _Details extends StatefulWidget {
+  const _Details({
+    required this.session,
+    required this.catalog,
+    required this.channel,
+    required this.onSearch,
+  });
+
+  final PlayerSession session;
+  final Catalog catalog;
+  final Channel channel;
+  final VoidCallback onSearch;
+
+  @override
+  State<_Details> createState() => _DetailsState();
+}
+
+class _DetailsState extends State<_Details> {
+  late _Zap _zap = widget.catalog.favorites().isEmpty
+      ? _Zap.similar
+      : _Zap.mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final channel = widget.channel;
+    final catalog = widget.catalog;
+    final channels = switch (_zap) {
+      _Zap.mine => catalog.favorites(),
+      _Zap.similar => catalog.similarTo(channel),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      channel.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      channelDetails(channel),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        color: ZColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              FavoriteButton(
+                size: 32,
+                isFavorite: catalog.isFavorite(channel),
+                onPressed: () => catalog.toggleFavorite(channel),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: _ZapTab(
+                        label: 'Mes chaînes',
+                        selected: _zap == _Zap.mine,
+                        onTap: () => setState(() => _zap = _Zap.mine),
+                      ),
+                    ),
+                    Flexible(
+                      child: _ZapTab(
+                        label: 'Similaires',
+                        selected: _zap == _Zap.similar,
+                        onTap: () => setState(() => _zap = _Zap.similar),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Rechercher une chaîne',
+                iconSize: 28,
+                icon: const Icon(Icons.search),
+                onPressed: widget.onSearch,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: channels.isEmpty
+              ? Center(
+                  child: Text(
+                    _zap == _Zap.mine
+                        ? 'Aucun favori pour l’instant.'
+                        : 'Aucune chaîne similaire.',
+                    style: const TextStyle(color: ZColors.muted),
+                  ),
+                )
+              : ListView.builder(
+                  padding: EdgeInsets.zero,
+                  itemExtent: ChannelRow.height,
+                  itemCount: channels.length,
+                  itemBuilder: (_, index) => ChannelRow(
+                    channel: channels[index],
+                    active: channels[index].url == channel.url,
+                    onTap: () => widget.session.open(channels[index]),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ZapTab extends StatelessWidget {
+  const _ZapTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    button: true,
+    child: InkWell(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              width: 4,
+              color: selected ? ZColors.lime : Colors.transparent,
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? Colors.white : ZColors.muted,
+          ),
+        ),
+      ),
+    ),
+  );
+}

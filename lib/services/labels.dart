@@ -1,6 +1,8 @@
 /// Libellés français des valeurs techniques présentes dans les playlists.
 library;
 
+import '../models/channel.dart';
+
 String categoryLabel(String category) => _categories[category] ?? category;
 
 String countryLabel(String code) => _countries[code] ?? code.toUpperCase();
@@ -19,6 +21,17 @@ String noteLabel(String note) => switch (note) {
   'Not 24/7' => 'Pas en continu',
   _ => note,
 };
+
+/// Résumé d'une chaîne : « 🇫🇷 · 720p · Infos ».
+String channelDetails(Channel channel) {
+  final country = channel.country;
+  return [
+    if (country != null) countryFlag(country),
+    ?channel.quality,
+    ...channel.categories.map(categoryLabel),
+    ...channel.notes.map(noteLabel),
+  ].join(' · ');
+}
 
 /// Minuscules sans accents, pour la recherche et le tri.
 String normalize(String text) => text.toLowerCase().replaceAllMapped(

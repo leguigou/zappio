@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le « Z » de Zappio ; mêmes points que lib/widgets/brand.dart. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#DAFC12"
+        android:pathData="M47.80,34.59 L79.00,34.59 L55.79,58.95 L73.67,58.95 L60.96,73.41 L29.00,73.41 L51.60,48.67 L36.00,48.67 Z" />
+</vector>

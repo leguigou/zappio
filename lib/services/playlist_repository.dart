@@ -45,15 +45,43 @@ class PlaylistRepository {
   static const _labelKey = 'playlist.label';
   static const _urlKey = 'playlist.url';
   static const _favoritesKey = 'favorites';
+  static const _groupsKey = 'favorites.groups';
+  static const _recentsKey = 'recents';
   static const _timeout = Duration(seconds: 60);
 
   File get _cache => File('${directory.path}/playlist.m3u');
 
-  Set<String> get favorites =>
-      (preferences.getStringList(_favoritesKey) ?? const []).toSet();
+  /// Clés des chaînes favorites, dans l'ordre choisi.
+  List<String> get favorites => [...?preferences.getStringList(_favoritesKey)];
 
-  Future<void> saveFavorites(Set<String> keys) =>
-      preferences.setStringList(_favoritesKey, keys.toList());
+  Future<void> saveFavorites(List<String> keys) =>
+      preferences.setStringList(_favoritesKey, keys);
+
+  /// Groupes de favoris : nom du groupe et clés de ses chaînes.
+  Map<String, Set<String>> get groups {
+    final json = preferences.getString(_groupsKey);
+    if (json == null) return {};
+    return {
+      for (final MapEntry(:key, :value)
+          in (jsonDecode(json) as Map<String, dynamic>).entries)
+        key: {...(value as List).cast<String>()},
+    };
+  }
+
+  Future<void> saveGroups(Map<String, Set<String>> groups) =>
+      preferences.setString(
+        _groupsKey,
+        jsonEncode({
+          for (final MapEntry(:key, :value) in groups.entries)
+            key: value.toList(),
+        }),
+      );
+
+  /// Clés des dernières chaînes regardées, la plus récente en premier.
+  List<String> get recents => [...?preferences.getStringList(_recentsKey)];
+
+  Future<void> saveRecents(List<String> keys) =>
+      preferences.setStringList(_recentsKey, keys);
 
   /// La dernière playlist importée, ou `null` au premier lancement.
   Future<Playlist?> loadLast() async {

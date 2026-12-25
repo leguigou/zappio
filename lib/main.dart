@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +10,11 @@ import 'services/playlist_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Figtree',
+    ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
   final catalog = Catalog(
     PlaylistRepository(
       directory: await getApplicationSupportDirectory(),

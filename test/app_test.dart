@@ -9,16 +9,15 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zappio/app.dart';
-import 'package:zappio/models/channel.dart';
-import 'package:zappio/screens/player_screen.dart';
 import 'package:zappio/services/catalog.dart';
+import 'package:zappio/services/player_session.dart';
 import 'package:zappio/services/playlist_repository.dart';
 
 import 'fake_vlc.dart';
 
 const _playlist = '''
 #EXTM3U
-#EXTINF:-1 tvg-id="A.fr@SD" group-title="News",Info TV
+#EXTINF:-1 tvg-id="A.fr@SD" group-title="News",Info TV [Geo-blocked]
 https://example.invalid/info.m3u8
 #EXTINF:-1 tvg-id="B.de@SD" group-title="Sports",Sport TV
 #EXTVLCOPT:http-user-agent=Agent/1.0
@@ -31,52 +30,21 @@ void main() {
   final vlc = FakeVlc();
   VlcPlayerPlatform.instance = vlc;
 
-  setUp(() {
+  late Catalog catalog;
+
+  setUp(() async {
     vlc.opened.clear();
     vlc.disposed.clear();
+    vlc.volumes.clear();
     SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler(
           'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
           (_) async => const StandardMessageCodec().encodeMessage([null]),
         );
-  });
-
-  Future<void> openPlayer(WidgetTester tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => PlayerScreen(
-                  channel: Channel(
-                    name: 'Info TV',
-                    url: Uri.parse('https://example.invalid/info.m3u8'),
-                    notes: const ['Geo-blocked'],
-                  ),
-                ),
-              ),
-            ),
-            child: const Text('ouvrir'),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('ouvrir'));
-    await tester.pump();
-  }
-
-  Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-  }
-
-  testWidgets('importer, filtrer, puis lire une chaîne', (tester) async {
     final directory = Directory.systemTemp.createTempSync('zappio');
     addTearDown(() => directory.deleteSync(recursive: true));
-    final catalog = Catalog(
+    catalog = Catalog(
       PlaylistRepository(
         directory: directory,
         preferences: await SharedPreferences.getInstance(),
@@ -85,11 +53,36 @@ void main() {
         ),
       ),
     );
-    await tester.pumpWidget(ZappioApp(catalog: catalog));
-    await tester.pumpAndSettle();
+  });
 
-    await tester.tap(find.text('Importer une adresse'));
-    await tester.pumpAndSettle();
+  /// `pumpAndSettle` n'aboutit pas tant qu'un indicateur d'attente tourne.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
+    await settle(tester);
+  }
+
+  /// Ouvre l'application avec la playlist déjà importée.
+  Future<void> start(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(400, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(
+      () => catalog.importUrl('https://example.invalid/list.m3u'),
+    );
+    await tester.pumpWidget(ZappioApp(catalog: catalog));
+    await settle(tester);
+  }
+
+  testWidgets('premier import, filtre par pays, lecture', (tester) async {
+    await tester.pumpWidget(ZappioApp(catalog: catalog));
+    await settle(tester);
+    await tap(tester, find.text('Importer une adresse'));
     await tester.tap(find.text('Importer'));
     // L'écriture sur disque et l'analyse se font hors de l'horloge simulée.
     for (var i = 0; i < 200 && catalog.playlist == null; i++) {
@@ -98,17 +91,15 @@ void main() {
       );
       await tester.pump();
     }
-    await tester.pumpAndSettle();
-    expect(find.text('2 chaînes · iptv-org.github.io'), findsOneWidget);
+    await settle(tester);
 
-    await tester.tap(find.text('Pays'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Allemagne'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Explorer les chaînes'));
+    expect(find.text('2 chaînes'), findsOneWidget);
+    await tap(tester, find.text('Pays'));
+    await tap(tester, find.text('Allemagne'));
     expect(find.text('Info TV'), findsNothing);
 
-    await tester.tap(find.text('Sport TV'));
-    await settle(tester);
+    await tap(tester, find.text('Sport TV').last);
     expect(vlc.opened.single.uri, 'https://example.invalid/sport.m3u8');
     expect(
       vlc.opened.single.options,
@@ -117,21 +108,51 @@ void main() {
         ':http-referrer=https://ref.invalid/',
       ]),
     );
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
+    expect(catalog.recents.single.name, 'Sport TV');
+  });
+
+  testWidgets('la lecture survit au mini-lecteur et au plein écran', (
+    tester,
+  ) async {
+    await start(tester);
+    await catalog.toggleFavorite(catalog.visible.first);
+    await settle(tester);
+    await tap(tester, find.text('Info TV').first);
+    vlc.emit(VlcMediaEventType.playing);
+    await settle(tester);
+    expect(find.text('DIRECT'), findsOneWidget);
+
+    await tap(tester, find.byTooltip('Couper le son'));
+    expect(vlc.volumes, [0]);
+
+    await tap(tester, find.byTooltip('Plein écran'));
+    expect(find.byType(NavigationBar), findsNothing);
+    // Retour système : plein écran, page, puis mini-lecteur.
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byTooltip('Arrêter'), findsOneWidget);
+
+    expect(vlc.opened, hasLength(1));
+    expect(vlc.disposed, isEmpty);
+
+    await tap(tester, find.byTooltip('Arrêter'));
+    expect(find.byTooltip('Arrêter'), findsNothing);
     expect(vlc.disposed, hasLength(1));
   });
 
   testWidgets('chaîne en erreur : message, puis nouvel essai', (tester) async {
-    await openPlayer(tester);
-    await settle(tester);
+    await start(tester);
+    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Info TV').last);
     vlc.emit(VlcMediaEventType.error);
     await settle(tester);
     expect(find.text('Cette chaîne est indisponible.'), findsOneWidget);
     expect(find.text('Bloquée selon le pays'), findsOneWidget);
 
-    await tester.tap(find.text('Réessayer'));
-    await settle(tester);
+    await tap(tester, find.text('Réessayer'));
     expect(vlc.opened, hasLength(2));
     expect(vlc.disposed, hasLength(1));
 
@@ -139,21 +160,42 @@ void main() {
     await settle(tester);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     // Une chaîne démarrée ne doit plus être déclarée muette.
-    await tester.pump(PlayerScreen.startTimeout * 2);
+    await tester.pump(PlayerSession.startTimeout * 2);
     expect(find.text('La chaîne ne répond pas.'), findsNothing);
   });
 
   testWidgets('une chaîne muette finit par être signalée', (tester) async {
-    await openPlayer(tester);
-    await settle(tester);
-    await tester.pump(PlayerScreen.startTimeout);
+    await start(tester);
+    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Info TV').last);
+    await tester.pump(PlayerSession.startTimeout);
+    await tester.pump();
     expect(find.text('La chaîne ne répond pas.'), findsOneWidget);
   });
 
-  testWidgets('retour avant la création de la vue native', (tester) async {
-    await openPlayer(tester);
+  testWidgets('fermer avant la création de la vue native', (tester) async {
+    await start(tester);
+    await tap(tester, find.text('Explorer'));
+    await tester.tap(find.text('Info TV').last);
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(PlayerScreen.startTimeout);
+    await tester.pump(PlayerSession.startTimeout);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('créer un groupe et y ranger un favori', (tester) async {
+    await start(tester);
+    await catalog.toggleFavorite(catalog.visible.first);
+    await catalog.toggleFavorite(catalog.visible.last);
+    await settle(tester);
+
+    await tap(tester, find.byTooltip('Nouveau groupe'));
+    await tester.enterText(find.byType(TextField).last, 'Famille');
+    await tap(tester, find.text('Créer'));
+    await tap(tester, find.widgetWithText(CheckboxListTile, 'Sport TV'));
+    await tap(tester, find.text('Terminé'));
+
+    // Le nouveau groupe est affiché aussitôt.
+    expect(find.text('Sport TV').hitTestable(), findsWidgets);
+    expect(find.text('Info TV').hitTestable(), findsNothing);
   });
 }

@@ -9,6 +9,7 @@ import 'package:flutter_vlc_player_platform_interface/flutter_vlc_player_platfor
 class FakeVlc extends VlcPlayerPlatform {
   final opened = <({String uri, List<String> options})>[];
   final disposed = <int>[];
+  final volumes = <int>[];
   final _events = <int, StreamController<VlcMediaEvent>>{};
   int _nextId = 0;
 
@@ -44,6 +45,9 @@ class FakeVlc extends VlcPlayerPlatform {
   @override
   Stream<VlcRendererEvent> rendererEventsFor(int viewId) =>
       const Stream.empty();
+
+  @override
+  Future<void> setVolume(int viewId, int volume) async => volumes.add(volume);
 
   @override
   Future<void> dispose(int viewId) async => disposed.add(viewId);

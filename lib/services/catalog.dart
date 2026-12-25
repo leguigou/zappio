@@ -9,12 +9,20 @@ typedef Facet = ({String value, String label, int count});
 
 /// État du catalogue : playlist courante, filtres et favoris.
 class Catalog extends ChangeNotifier {
-  Catalog(this._repository) : _favorites = _repository.favorites;
+  Catalog(this._repository)
+    : _favorites = _repository.favorites,
+      _groups = _repository.groups,
+      _recents = _repository.recents;
+
+  static const maxRecents = 30;
 
   final PlaylistRepository _repository;
-  final Set<String> _favorites;
+  final List<String> _favorites;
+  final Map<String, Set<String>> _groups;
+  final List<String> _recents;
 
   Playlist? _playlist;
+  Map<String, Channel> _byKey = const {};
   List<(Channel, String)> _searchable = const [];
   List<Channel> _visible = const [];
   List<Facet> _categories = const [];
@@ -23,7 +31,6 @@ class Catalog extends ChangeNotifier {
   String _query = '';
   String? _category;
   String? _country;
-  bool _favoritesOnly = false;
 
   Playlist? get playlist => _playlist;
   bool get loading => _loading;
@@ -33,12 +40,8 @@ class Catalog extends ChangeNotifier {
   String get query => _query;
   String? get category => _category;
   String? get country => _country;
-  bool get favoritesOnly => _favoritesOnly;
   bool get hasFilters =>
-      _query.isNotEmpty ||
-      _category != null ||
-      _country != null ||
-      _favoritesOnly;
+      _query.isNotEmpty || _category != null || _country != null;
 
   Future<void> restore() => _load(_repository.loadLast);
 
@@ -65,6 +68,10 @@ class Catalog extends ChangeNotifier {
       final playlist = await load();
       if (playlist == null) return;
       _playlist = playlist;
+      _byKey = {};
+      for (final channel in playlist.channels) {
+        _byKey.putIfAbsent(channel.key, () => channel);
+      }
       _searchable = [for (final c in playlist.channels) (c, normalize(c.name))];
       _categories = _facets(
         playlist.channels.expand((c) => c.categories),
@@ -77,7 +84,6 @@ class Catalog extends ChangeNotifier {
       if (!keepFilters) {
         _query = '';
         _category = _country = null;
-        _favoritesOnly = false;
       }
       _applyFilters();
     } finally {
@@ -103,12 +109,10 @@ class Catalog extends ChangeNotifier {
   void search(String query) => _filter(() => _query = query);
   void selectCategory(String? value) => _filter(() => _category = value);
   void selectCountry(String? value) => _filter(() => _country = value);
-  void showFavoritesOnly(bool value) => _filter(() => _favoritesOnly = value);
 
   void clearFilters() => _filter(() {
     _query = '';
     _category = _country = null;
-    _favoritesOnly = false;
   });
 
   void _filter(VoidCallback change) {
@@ -125,20 +129,97 @@ class Catalog extends ChangeNotifier {
         .toList();
     _visible = [
       for (final (channel, text) in _searchable)
-        if ((!_favoritesOnly || isFavorite(channel)) &&
-            (_country == null || channel.country == _country) &&
+        if ((_country == null || channel.country == _country) &&
             (_category == null || channel.categories.contains(_category)) &&
             words.every(text.contains))
           channel,
     ];
   }
 
+  /// Les favoris présents dans la playlist courante. Les autres restent
+  /// enregistrés : ils reviennent si la chaîne réapparaît.
+  List<Channel> favorites({String? group}) => _resolve(
+    group == null
+        ? _favorites
+        : _favorites.where(_groups[group]?.contains ?? (_) => false),
+  );
+
+  List<Channel> get recents => _resolve(_recents);
+
+  List<Channel> _resolve(Iterable<String> keys) =>
+      keys.map((key) => _byKey[key]).nonNulls.toList();
+
+  List<String> get groups => _groups.keys.toList();
+
   bool isFavorite(Channel channel) => _favorites.contains(channel.key);
 
+  bool isInGroup(String group, Channel channel) =>
+      _groups[group]?.contains(channel.key) ?? false;
+
   Future<void> toggleFavorite(Channel channel) async {
-    if (!_favorites.remove(channel.key)) _favorites.add(channel.key);
-    if (_favoritesOnly) _applyFilters();
+    if (!_favorites.remove(channel.key)) {
+      _favorites.add(channel.key);
+    } else {
+      for (final keys in _groups.values) {
+        keys.remove(channel.key);
+      }
+    }
+    notifyListeners();
+    await _repository.saveFavorites(_favorites);
+    await _repository.saveGroups(_groups);
+  }
+
+  /// Place [channel] juste avant [before], ou à la fin si [before] est nul.
+  Future<void> moveFavorite(Channel channel, {Channel? before}) async {
+    if (channel.key == before?.key || !_favorites.remove(channel.key)) return;
+    final index = before == null ? -1 : _favorites.indexOf(before.key);
+    _favorites.insert(index < 0 ? _favorites.length : index, channel.key);
     notifyListeners();
     await _repository.saveFavorites(_favorites);
   }
+
+  Future<void> createGroup(String name) async {
+    _groups.putIfAbsent(name, () => {});
+    notifyListeners();
+    await _repository.saveGroups(_groups);
+  }
+
+  Future<void> deleteGroup(String name) async {
+    _groups.remove(name);
+    notifyListeners();
+    await _repository.saveGroups(_groups);
+  }
+
+  Future<void> toggleInGroup(String group, Channel channel) async {
+    final keys = _groups[group];
+    if (keys == null) return;
+    if (!keys.remove(channel.key)) keys.add(channel.key);
+    notifyListeners();
+    await _repository.saveGroups(_groups);
+  }
+
+  Future<void> addRecent(Channel channel) async {
+    _recents
+      ..remove(channel.key)
+      ..insert(0, channel.key);
+    if (_recents.length > maxRecents) _recents.length = maxRecents;
+    notifyListeners();
+    await _repository.saveRecents(_recents);
+  }
+
+  Future<void> clearRecents() async {
+    _recents.clear();
+    notifyListeners();
+    await _repository.saveRecents(_recents);
+  }
+
+  /// Chaînes du même pays et de la même catégorie principale.
+  List<Channel> similarTo(Channel channel, {int limit = 40}) => [
+    for (final other in _playlist?.channels ?? const <Channel>[])
+      if (other.key != channel.key &&
+          other.country == channel.country &&
+          (channel.categories.isEmpty ||
+              other.categories.contains(channel.categories.first)))
+        other,
+  ].take(limit).toList();
 }
