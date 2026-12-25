@@ -51,8 +51,14 @@ class _ShellState extends State<Shell> {
     // Sans réseau, on cherchera au prochain lancement.
     widget.updates.check().ignore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) runLoading(context, _catalog.restore);
+      if (mounted) runLoading(context, _loadPlaylist);
     });
+  }
+
+  /// La dernière playlist utilisée, ou celle par défaut au premier lancement.
+  Future<void> _loadPlaylist() async {
+    await _catalog.restore();
+    if (_catalog.playlist == null) await _catalog.importUrl(defaultPlaylist);
   }
 
   /// Inutile de télécharger le guide avant d'avoir des chaînes.

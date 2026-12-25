@@ -38,6 +38,8 @@ void main() {
   late Guide guide;
   late Updates updates;
   var latest = '';
+  var offline = false;
+  final requested = <String>[];
 
   setUp(() async {
     vlc.opened.clear();
@@ -59,6 +61,8 @@ void main() {
     );
     addTearDown(guide.dispose);
     latest = '';
+    offline = false;
+    requested.clear();
     updates = Updates(
       directory: Directory('${directory.path}/updates'),
       installedCode: 5,
@@ -72,9 +76,12 @@ void main() {
       PlaylistRepository(
         directory: directory,
         preferences: await SharedPreferences.getInstance(),
-        client: MockClient(
-          (_) async => http.Response.bytes(utf8.encode(_playlist), 200),
-        ),
+        client: MockClient((request) async {
+          requested.add('${request.url}');
+          return offline
+              ? http.Response('', 503)
+              : http.Response.bytes(utf8.encode(_playlist), 200);
+        }),
       ),
     );
   });
@@ -105,39 +112,40 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('premier import, filtre par pays, lecture', (tester) async {
-    await tester.pumpWidget(
-      ZappioApp(catalog: catalog, guide: guide, updates: updates),
-    );
-    await settle(tester);
-    await tap(tester, find.text('Importer une adresse'));
-    await tester.tap(find.text('Importer'));
-    // L'écriture sur disque et l'analyse se font hors de l'horloge simulée.
-    for (var i = 0; i < 200 && catalog.playlist == null; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+  testWidgets(
+    'premier lancement : playlist par défaut, filtre par pays, lecture',
+    (tester) async {
+      await tester.pumpWidget(
+        ZappioApp(catalog: catalog, guide: guide, updates: updates),
       );
-      await tester.pump();
-    }
-    await settle(tester);
+      // L'écriture sur disque et l'analyse se font hors de l'horloge simulée.
+      for (var i = 0; i < 200 && catalog.playlist == null; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await settle(tester);
 
-    await tap(tester, find.text('Explorer les chaînes'));
-    expect(find.text('2 chaînes'), findsOneWidget);
-    await tap(tester, find.text('Pays'));
-    await tap(tester, find.text('Allemagne'));
-    expect(find.text('Info TV'), findsNothing);
+      expect(requested, ['https://iptv-org.github.io/iptv/index.m3u']);
+      await tap(tester, find.text('Explorer les chaînes'));
+      expect(find.text('2 chaînes'), findsOneWidget);
+      await tap(tester, find.text('Pays'));
+      await tap(tester, find.text('Allemagne'));
+      expect(find.text('Info TV'), findsNothing);
 
-    await tap(tester, find.text('Sport TV').last);
-    expect(vlc.opened.single.uri, 'https://example.invalid/sport.m3u8');
-    expect(
-      vlc.opened.single.options,
-      containsAll([
-        ':http-user-agent=Agent/1.0',
-        ':http-referrer=https://ref.invalid/',
-      ]),
-    );
-    expect(catalog.recents.single.name, 'Sport TV');
-  });
+      await tap(tester, find.text('Sport TV').last);
+      expect(vlc.opened.single.uri, 'https://example.invalid/sport.m3u8');
+      expect(
+        vlc.opened.single.options,
+        containsAll([
+          ':http-user-agent=Agent/1.0',
+          ':http-referrer=https://ref.invalid/',
+        ]),
+      );
+      expect(catalog.recents.single.name, 'Sport TV');
+    },
+  );
 
   testWidgets('la lecture survit au mini-lecteur et au plein écran', (
     tester,
@@ -266,6 +274,18 @@ void main() {
     expect(find.text('65 Mo à télécharger'), findsOneWidget);
     await tap(tester, find.byTooltip('Plus tard'));
     expect(find.text('Zappio 0.6.0 est disponible'), findsNothing);
+  });
+
+  testWidgets('premier lancement sans réseau : import à la main', (
+    tester,
+  ) async {
+    offline = true;
+    await tester.pumpWidget(
+      ZappioApp(catalog: catalog, guide: guide, updates: updates),
+    );
+    await settle(tester);
+    expect(find.text('Importer une adresse'), findsOneWidget);
+    expect(find.textContaining('code 503'), findsOneWidget);
   });
 
   testWidgets('créer un groupe et y ranger un favori', (tester) async {

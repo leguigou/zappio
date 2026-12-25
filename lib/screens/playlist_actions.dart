@@ -8,8 +8,8 @@ import '../services/playlist_repository.dart';
 import '../services/updates.dart';
 import '../theme.dart';
 
-/// Playlist publique proposée au premier lancement.
-const suggestedPlaylist = 'https://iptv-org.github.io/iptv/index.m3u';
+/// Playlist publique chargée au premier lancement.
+const defaultPlaylist = 'https://iptv-org.github.io/iptv/index.m3u';
 
 /// Exécute un chargement et affiche son éventuel échec.
 Future<void> runLoading(
@@ -171,7 +171,7 @@ class _UrlDialog extends StatefulWidget {
 }
 
 class _UrlDialogState extends State<_UrlDialog> {
-  final _controller = TextEditingController(text: suggestedPlaylist);
+  final _controller = TextEditingController(text: defaultPlaylist);
   String? _error;
 
   @override
