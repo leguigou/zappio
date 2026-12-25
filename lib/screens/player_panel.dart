@@ -263,6 +263,9 @@ class _VideoSurfaceState extends State<_VideoSurface> {
               onVerticalDragUpdate: mini ? null : _updateVolumeDrag,
               onVerticalDragEnd: mini ? null : (_) => _endVolumeDrag(),
               onVerticalDragCancel: mini ? null : _endVolumeDrag,
+              // Sans effet, mais retient les glissés horizontaux : sinon leur
+              // léger écart vertical changerait le volume.
+              onHorizontalDragStart: mini ? null : (_) {},
             ),
             if (session.isWaiting)
               Center(

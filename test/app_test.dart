@@ -387,10 +387,10 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     // Au centre de la vidéo : 400 × 225, en haut de l'écran.
-    Future<void> drag(double dy) async {
+    Future<void> drag(double dy, {double dx = 0}) async {
       final gesture = await tester.startGesture(const Offset(200, 112));
       for (var i = 0; i < 10; i++) {
-        await gesture.moveBy(Offset(0, dy / 10));
+        await gesture.moveBy(Offset(dx / 10, dy / 10));
         await tester.pump(const Duration(milliseconds: 16));
       }
       await gesture.up();
@@ -403,7 +403,13 @@ void main() {
     vlc.emit(VlcMediaEventType.playing, isPlaying: true);
     await settle(tester);
 
-    await drag(-80);
+    // Un glissé de gauche à droite dévie toujours un peu : sans effet.
+    await drag(-60, dx: 180);
+    await drag(60, dx: -180);
+    expect(volume, 0.5);
+    expect(find.byType(VolumeCone), findsNothing);
+
+    await drag(-80, dx: 20);
     expect(volume, inExclusiveRange(0.6, 0.9));
     expect(find.text('${(volume * 100).round()} %'), findsOneWidget);
     // À droite de la vidéo, à la place des commandes.
