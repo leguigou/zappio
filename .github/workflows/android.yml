@@ -8,6 +8,9 @@ name: Android Zappio
 # Secrets du dépôt, nécessaires à la publication seulement :
 #   ZAPPIO_RELEASE_KEYSTORE_BASE64  fichier de clé PKCS12, en base64 (alias « zappio »)
 #   ZAPPIO_RELEASE_STORE_PASSWORD   mot de passe de ce fichier
+#   APK_HUB_TOKEN                   jeton d'envoi du serveur (X-Admin-Token)
+# Variable du dépôt :
+#   APK_HUB_URL                     adresse du serveur (ex. https://exemple.fr)
 
 on:
   push:
@@ -31,6 +34,7 @@ jobs:
     outputs:
       release: ${{ steps.mode.outputs.release }}
       version: ${{ steps.mode.outputs.version }}
+      code: ${{ steps.mode.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -41,7 +45,9 @@ jobs:
         run: |
           set -euo pipefail
           version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+$/\1/p' pubspec.yaml)
+          code=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$/\2/p' pubspec.yaml)
           test -n "$version"
+          test -n "$code"
           release=false
           if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
             if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
@@ -54,6 +60,7 @@ jobs:
           fi
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -136,11 +143,68 @@ jobs:
         with:
           name: zappio-android
           path: out
-      - name: Publier l’APK dans Releases
+      - name: Publier l’APK sur le dépôt Zappio et GitHub
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
+          CODE: ${{ needs.build.outputs.code }}
+          APK_HUB_URL: ${{ vars.APK_HUB_URL }}
+          APK_HUB_TOKEN: ${{ secrets.APK_HUB_TOKEN }}
         run: |
-          gh release create "v$VERSION" "out/Zappio-$VERSION.apk" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Zappio $VERSION" --generate-notes
+          set -euo pipefail
+          hub="${APK_HUB_URL%/}"
+          if [[ "$hub" != "https://zappio.deloffre.fr" || -z "$APK_HUB_TOKEN" ]]; then
+            echo "::error::Vérifier APK_HUB_URL et APK_HUB_TOKEN dans les paramètres du dépôt."
+            exit 1
+          fi
+          release_tag="v$VERSION"
+          asset="Zappio-$VERSION.apk"
+          test -f "out/$asset"
+          sha=$(sha256sum "out/$asset" | cut -d' ' -f1)
+          size=$(stat -c '%s' "out/$asset")
+
+          existing_release=false
+          if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" --json assets > out/existing-release.json 2>/dev/null; then
+            jq -e --arg asset "$asset" --arg digest "sha256:$sha" \
+              '.assets | any(.name == $asset and .digest == $digest)' out/existing-release.json >/dev/null
+            existing_release=true
+          fi
+
+          curl -fsS --max-time 25 "$hub/health" | jq -e '.status == "ok"' >/dev/null
+          matches_depot() {
+            jq -e --arg version "$VERSION" --argjson code "$CODE" --arg sha "$sha" \
+              --argjson size "$size" --arg url "$hub/apk/latest.apk" \
+              '.versionName == $version and .versionCode == $code and .sha256 == $sha and .size == $size and .apkUrl == $url'
+          }
+          status=$(curl -sS --max-time 25 -o out/current.json -w '%{http_code}' "$hub/apk/latest.json")
+          case "$status" in
+            200)
+              current_code=$(jq -er '.versionCode | select(type == "number" and . > 0 and . == floor)' out/current.json)
+              if (( current_code > CODE )); then
+                echo "::error::Une version plus récente est déjà disponible sur le dépôt APK."
+                exit 1
+              fi
+              if (( current_code == CODE )) && ! matches_depot < out/current.json; then
+                echo "::error::Le dépôt APK contient déjà d’autres octets pour ce numéro de version."
+                exit 1
+              fi
+              ;;
+            404) ;;
+            *) echo "::error::Impossible de lire la version du dépôt APK (HTTP $status)."; exit 1 ;;
+          esac
+          if [[ "$status" != "200" ]] || ! matches_depot < out/current.json; then
+            curl -fsS --connect-timeout 15 --max-time 120 --request POST --data-binary @"out/$asset" \
+              -H "X-Admin-Token: $APK_HUB_TOKEN" \
+              -H "X-Filename: zappio-$VERSION.apk" \
+              -H "X-Version: $VERSION ($CODE)" \
+              -H "X-Note: $release_tag · release GitHub" "$hub/apk/upload" > /dev/null
+          fi
+          curl -fsS --max-time 25 "$hub/apk/latest.json" | matches_depot >/dev/null
+          curl -fsS --max-time 120 "$hub/apk/latest.apk" -o out/depot.apk
+          echo "$sha  out/depot.apk" | sha256sum --check
+
+          if [[ "$existing_release" == false ]]; then
+            gh release create "$release_tag" "out/$asset" \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Zappio $VERSION" --generate-notes
+          fi

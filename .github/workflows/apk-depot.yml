@@ -1,0 +1,91 @@
+name: Dépôt APK
+
+# Republie à la main l'APK d'une release existante dans le dépôt.
+# Le build Android (`.github/workflows/android.yml`) pousse déjà l'APK à chaque
+# livraison : ce workflow ne sert qu'aux rattrapages.
+#
+# Secrets/variables du dépôt :
+#   secrets.APK_HUB_TOKEN  jeton d'envoi du serveur (X-Admin-Token)
+#   vars.APK_HUB_URL       adresse du serveur (ex. https://exemple.fr)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de la release à republier"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-depot
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vérifier la configuration
+        env:
+          HUB: ${{ vars.APK_HUB_URL }}
+          TOKEN: ${{ secrets.APK_HUB_TOKEN }}
+        run: |
+          if [ -z "$HUB" ]; then echo "::error::Variable APK_HUB_URL absente."; exit 1; fi
+          if [ -z "$TOKEN" ]; then echo "::error::Secret APK_HUB_TOKEN absent."; exit 1; fi
+          echo "Serveur : $HUB"
+
+      # Récupère les sources du tag : la version y est lue (pubspec.yaml) pour
+      # étiqueter l'APK exactement comme l'appli le verra.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 1
+
+      - name: Récupérer l'APK de la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ]; then echo "::error::Aucun tag fourni."; exit 1; fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          mkdir -p out
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir out
+          ls -l out
+
+      - name: Déposer dans le dépôt
+        env:
+          HUB: ${{ vars.APK_HUB_URL }}
+          TOKEN: ${{ secrets.APK_HUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          FILE="$(find out -maxdepth 1 -name '*.apk' | head -1)"
+          [ -n "$FILE" ] || { echo "::error::Aucun .apk dans la release $TAG."; exit 1; }
+
+          VERSION=""
+          CODE=""
+          if [ -f "pubspec.yaml" ]; then
+            VERSION="$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+$/\1/p' pubspec.yaml | head -1)"
+            CODE="$(sed -nE 's/^version: [0-9]+\.[0-9]+\.[0-9]+\+([0-9]+)$/\1/p' pubspec.yaml | head -1)"
+          fi
+          # Sinon, déduit du tag : v0.2.0 -> 0.2.0 / 200 (major*10000+minor*100+patch)
+          if [ -z "$VERSION" ]; then
+            VERSION="${TAG#v}"
+            IFS=. read -r MAJ MIN PAT <<< "$VERSION"
+            MAJ="${MAJ:-0}"; MIN="${MIN:-0}"; PAT="${PAT:-0}"
+            CODE=$(( 10#$MAJ * 10000 + 10#$MIN * 100 + 10#$PAT ))
+          fi
+          [ -n "$CODE" ] || CODE=0
+
+          NAME="zappio-${VERSION}.apk"
+          echo "Envoi de $NAME (version $VERSION, code $CODE)"
+          curl -fsS -X POST --data-binary @"$FILE" \
+            -H "X-Admin-Token: $TOKEN" \
+            -H "X-Filename: $NAME" \
+            -H "X-Version: ${VERSION} (${CODE})" \
+            -H "X-Note: ${TAG} · release GitHub" \
+            "${HUB}/apk/upload"
+          echo
+          echo "### $NAME déposé (version $VERSION, code $CODE)" >> "$GITHUB_STEP_SUMMARY"

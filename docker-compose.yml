@@ -1,0 +1,48 @@
+services:
+  zappio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: zappio:1.0
+    pull_policy: build
+    restart: unless-stopped
+    environment:
+      - APP_NAME=Zappio
+      - BASE_URL=https://zappio.deloffre.fr
+      - DATA_DIR=/data
+      - PORT=8080
+      - SITE_DIR=/site
+      - ADMIN_TOKEN=${ADMIN_TOKEN}
+      - APK_PUBLIC=1
+      - APK_KEEP=4
+      - APK_COOKIE=zappio
+      - TZ=Europe/Paris
+    volumes:
+      - zappio_data:/data
+    expose:
+      - "8080"
+    mem_limit: 128m
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.zappio-web.rule=Host(`zappio.deloffre.fr`)
+      - traefik.http.routers.zappio-web.entrypoints=web
+      - traefik.http.routers.zappio-web.middlewares=redirect-to-https@file
+      - traefik.http.routers.zappio-web.service=zappio-web
+      - traefik.http.services.zappio-web.loadbalancer.server.port=8080
+      - traefik.http.routers.zappio-websecure.rule=Host(`zappio.deloffre.fr`)
+      - traefik.http.routers.zappio-websecure.entrypoints=websecure
+      - traefik.http.routers.zappio-websecure.service=zappio-websecure
+      - traefik.http.routers.zappio-websecure.tls.certresolver=letsencrypt
+      - traefik.http.services.zappio-websecure.loadbalancer.server.port=8080
+    networks:
+      - dokploy-network
+      - default
+
+volumes:
+  zappio_data:
+    name: zappio_data
+
+networks:
+  dokploy-network:
+    external: true

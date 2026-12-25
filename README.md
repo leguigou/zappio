@@ -3,6 +3,9 @@
 Application Flutter (Android) qui importe une playlist M3U, affiche ses chaînes
 et les lit avec libVLC.
 
+APK signé et archives : <https://zappio.deloffre.fr/> — dépôt : `/apk/`,
+mode d'emploi : `docs/DEPOT-APK.md`.
+
 ## Lancer l'application
 
 Il faut Flutter 3.50 ou plus récent et un téléphone Android (7.0 minimum) ou un
