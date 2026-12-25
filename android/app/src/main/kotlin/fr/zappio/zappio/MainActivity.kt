@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -16,6 +17,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import kotlin.math.roundToInt
 
 /** Classe à part : un plugin peut déclarer son propre FileProvider. */
 class UpdateProvider : FileProvider()
@@ -47,6 +49,30 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        // Les boutons du téléphone règlent la vidéo, même entre deux chaînes.
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zappio/volume")
+            .setMethodCallHandler { call, result ->
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                when (call.method) {
+                    "get" -> result.success(
+                        if (audio.isVolumeFixed) {
+                            null
+                        } else {
+                            audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / max
+                        },
+                    )
+                    "set" -> try {
+                        val level = ((call.arguments as Double) * max).roundToInt()
+                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
+                        result.success(null)
+                    } catch (e: SecurityException) {
+                        result.error("refusé", e.message, null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zappio/updates")
             .setMethodCallHandler { call, result ->
                 if (call.method != "install") {

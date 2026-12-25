@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +8,7 @@ import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/player_session.dart';
+import '../services/system_volume.dart';
 import '../theme.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
@@ -123,9 +126,60 @@ class _VideoSurface extends StatefulWidget {
 }
 
 class _VideoSurfaceState extends State<_VideoSurface> {
+  /// Bords du plein écran laissés aux gestes d'Android.
+  static const _systemEdge = 32.0;
+
   bool _showControls = true;
 
+  /// Volume affiché pendant le réglage au doigt.
+  double? _volume;
+
+  /// Distingue les glissés : la réponse d'Android peut arriver après la fin.
+  int _drag = 0;
+  bool _dragging = false;
+  Timer? _hideVolume;
+
   PlayerSession get session => widget.session;
+
+  @override
+  void dispose() {
+    _hideVolume?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _startVolumeDrag(DragStartDetails details) async {
+    final y = details.localPosition.dy;
+    if (session.mode == PlayerMode.fullscreen &&
+        (y < _systemEdge || y > context.size!.height - _systemEdge)) {
+      return;
+    }
+    final drag = ++_drag;
+    _dragging = true;
+    _hideVolume?.cancel();
+    final volume = await SystemVolume.read();
+    if (!mounted || drag != _drag || !_dragging || volume == null) return;
+    setState(() => _volume = volume);
+  }
+
+  /// Toute la hauteur de la vidéo correspond à toute l'échelle du volume.
+  void _updateVolumeDrag(DragUpdateDetails details) {
+    final before = _volume;
+    if (!_dragging || before == null) return;
+    final up = -details.delta.dy;
+    final volume = (before + up / context.size!.height).clamp(0.0, 1.0);
+    if (up > 0 && session.muted) session.toggleMute();
+    if (volume == before) return;
+    setState(() => _volume = volume);
+    unawaited(SystemVolume.write(volume));
+  }
+
+  void _endVolumeDrag() {
+    _dragging = false;
+    _hideVolume?.cancel();
+    _hideVolume = Timer(const Duration(milliseconds: 700), () {
+      setState(() => _volume = null);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +212,10 @@ class _VideoSurfaceState extends State<_VideoSurface> {
               onTap: mini
                   ? () => session.setMode(PlayerMode.expanded)
                   : () => setState(() => _showControls = !_showControls),
+              onVerticalDragStart: mini ? null : _startVolumeDrag,
+              onVerticalDragUpdate: mini ? null : _updateVolumeDrag,
+              onVerticalDragEnd: mini ? null : (_) => _endVolumeDrag(),
+              onVerticalDragCancel: mini ? null : _endVolumeDrag,
             ),
             if (session.isWaiting)
               Center(
@@ -176,6 +234,10 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   ? const Icon(Icons.tv_off, color: ZColors.muted)
                   : _buildFailure(failure),
             if (!mini && (_showControls || failure != null)) ..._controls(),
+            if (_volume case final volume? when !mini)
+              IgnorePointer(
+                child: _VolumeLevel(volume: session.muted ? 0 : volume),
+              ),
             if (!mini && session.canUpgrade)
               _UpgradeOffer(session: session)
             else if (!mini && session.notice != null)
@@ -192,7 +254,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
   }
 
   List<Widget> _controls() {
-    final live = session.started && session.failure == null;
+    final started = session.started && session.failure == null;
     final fullscreen = session.mode == PlayerMode.fullscreen;
     return [
       Align(
@@ -227,7 +289,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                       )
                     : const SizedBox(),
               ),
-              if (!live || session.debug)
+              if (!started || session.debug)
                 IconButton(
                   tooltip: 'Diagnostic',
                   icon: const Icon(Icons.troubleshoot, shadows: _shadow),
@@ -235,7 +297,6 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   color: Colors.white,
                   onPressed: widget.onDiagnostic,
                 ),
-              if (live) const _LiveBadge(),
             ],
           ),
         ),
@@ -246,7 +307,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
           child: Row(
             children: [
-              if (live) ...[
+              if (started) ...[
                 _PlayButton(session: session, size: 32),
                 IconButton(
                   tooltip: session.muted ? 'Remettre le son' : 'Couper le son',
@@ -260,7 +321,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                 ),
               ],
               const Spacer(),
-              if (live)
+              if (started)
                 IconButton(
                   tooltip: 'Fenêtre flottante',
                   icon: const Icon(
@@ -318,29 +379,42 @@ class _VideoSurfaceState extends State<_VideoSurface> {
 /// Garde les commandes lisibles sur une image claire.
 const _shadow = [Shadow(blurRadius: 8, color: Colors.black)];
 
-class _LiveBadge extends StatelessWidget {
-  const _LiveBadge();
+/// Niveau du son, affiché pendant le glissé.
+class _VolumeLevel extends StatelessWidget {
+  const _VolumeLevel({required this.volume});
+
+  final double volume;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: ZColors.lime,
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: const Row(
-      spacing: 6,
-      children: [
-        Icon(Icons.circle, size: 9, color: Colors.black),
-        Text(
-          'DIRECT',
-          style: TextStyle(
-            color: Colors.black,
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: 200,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: ZColors.surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          Icon(volume == 0 ? Icons.volume_off : Icons.volume_up),
+          Expanded(
+            child: LinearProgressIndicator(
+              value: volume,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+            ),
           ),
-        ),
-      ],
+          SizedBox(
+            width: 44,
+            child: Text(
+              '${(volume * 100).round()} %',
+              textAlign: TextAlign.end,
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

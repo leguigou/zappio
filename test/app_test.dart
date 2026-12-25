@@ -158,7 +158,6 @@ void main() {
     await tap(tester, find.text('Info TV').first);
     vlc.emit(VlcMediaEventType.playing);
     await settle(tester);
-    expect(find.text('DIRECT'), findsOneWidget);
 
     await tap(tester, find.byTooltip('Couper le son'));
     expect(vlc.volumes, [0]);
@@ -288,6 +287,54 @@ void main() {
     await settle(tester);
     expect(find.text('Importer une adresse'), findsOneWidget);
     expect(find.textContaining('code 503'), findsOneWidget);
+  });
+
+  testWidgets('glisser sur la vidéo règle le volume du téléphone', (
+    tester,
+  ) async {
+    const channel = MethodChannel('zappio/volume');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var volume = 0.5;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'get') return volume;
+      volume = call.arguments as double;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    // Au centre de la vidéo : 400 × 225, en haut de l'écran.
+    Future<void> drag(double dy) async {
+      final gesture = await tester.startGesture(const Offset(200, 112));
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(Offset(0, dy / 10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pump();
+    }
+
+    await start(tester);
+    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Info TV').last);
+    vlc.emit(VlcMediaEventType.playing, isPlaying: true);
+    await settle(tester);
+
+    await drag(-80);
+    expect(volume, inExclusiveRange(0.6, 0.9));
+    expect(find.text('${(volume * 100).round()} %'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining(' %'), findsNothing);
+
+    await tap(tester, find.byTooltip('Couper le son'));
+    await drag(300);
+    expect(volume, 0);
+    expect(find.byTooltip('Remettre le son'), findsOneWidget);
+    // Monter le volume remet le son.
+    await drag(-80);
+    expect(volume, greaterThan(0));
+    expect(find.byTooltip('Couper le son'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(vlc.opened, hasLength(1));
   });
 
   testWidgets('fenêtre flottante : la vidéo seule, puis tout revient', (
