@@ -129,7 +129,12 @@ class _VideoSurfaceState extends State<_VideoSurface> {
   /// Bords du plein écran laissés aux gestes d'Android.
   static const _systemEdge = 32.0;
 
+  static const _controlsDelay = Duration(seconds: 3);
+
   bool _showControls = true;
+  Timer? _hideControls;
+  late bool _playing = _isPlaying;
+  late bool _mini = _isMini;
 
   /// Volume affiché pendant le réglage au doigt.
   double? _volume;
@@ -141,8 +146,49 @@ class _VideoSurfaceState extends State<_VideoSurface> {
 
   PlayerSession get session => widget.session;
 
+  bool get _isPlaying => session.started && session.isPlaying;
+
+  /// Sans commandes ni texte dans les deux petits formats.
+  bool get _isMini =>
+      session.mode == PlayerMode.mini || session.inPictureInPicture;
+
+  @override
+  void initState() {
+    super.initState();
+    _keepControls();
+  }
+
+  /// La lecture démarre, s'arrête ou s'agrandit : les commandes reviennent.
+  @override
+  void didUpdateWidget(_VideoSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_playing == _isPlaying && _mini == _isMini) return;
+    _playing = _isPlaying;
+    _mini = _isMini;
+    _showControls = true;
+    _keepControls();
+  }
+
+  /// Relance le délai avant de cacher les commandes. En pause ou pendant
+  /// l'attente, elles restent.
+  void _keepControls() {
+    _hideControls?.cancel();
+    if (!_isPlaying || _isMini) return;
+    _hideControls = Timer(_controlsDelay, () {
+      // Un lecteur d'écran a besoin de temps pour parcourir les boutons.
+      if (MediaQuery.accessibleNavigationOf(context)) return;
+      setState(() => _showControls = false);
+    });
+  }
+
+  void _toggleControls() {
+    setState(() => _showControls = !_showControls);
+    _keepControls();
+  }
+
   @override
   void dispose() {
+    _hideControls?.cancel();
     _hideVolume?.cancel();
     super.dispose();
   }
@@ -184,8 +230,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
   @override
   Widget build(BuildContext context) {
     final controller = session.controller;
-    // Sans commandes ni texte dans les deux petits formats.
-    final mini = session.mode == PlayerMode.mini || session.inPictureInPicture;
+    final mini = _isMini;
     final failure = session.failure;
     return ClipRRect(
       borderRadius: BorderRadius.circular(
@@ -211,7 +256,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
               behavior: HitTestBehavior.opaque,
               onTap: mini
                   ? () => session.setMode(PlayerMode.expanded)
-                  : () => setState(() => _showControls = !_showControls),
+                  : _toggleControls,
               onVerticalDragStart: mini ? null : _startVolumeDrag,
               onVerticalDragUpdate: mini ? null : _updateVolumeDrag,
               onVerticalDragEnd: mini ? null : (_) => _endVolumeDrag(),
@@ -233,7 +278,25 @@ class _VideoSurfaceState extends State<_VideoSurface> {
               mini
                   ? const Icon(Icons.tv_off, color: ZColors.muted)
                   : _buildFailure(failure),
-            if (!mini && (_showControls || failure != null)) ..._controls(),
+            if (!mini)
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
+                child: _showControls || failure != null
+                    // Se servir d'un bouton garde les commandes affichées.
+                    ? Listener(
+                        key: const ValueKey('commandes'),
+                        onPointerDown: (_) => _keepControls(),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: _controls(),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
             if (!mini && session.isPaused)
               Align(
                 alignment: const Alignment(0, 0.45),

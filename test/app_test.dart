@@ -328,6 +328,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('les commandes disparaissent après 3 secondes de lecture', (
+    tester,
+  ) async {
+    await start(tester);
+    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Info TV').last);
+    final controls = find.byTooltip('Plein écran');
+    Future<void> wait(int milliseconds) async {
+      await tester.pump(Duration(milliseconds: milliseconds));
+      await settle(tester);
+    }
+
+    // Rien ne disparaît avant l'image.
+    await wait(5000);
+    expect(controls, findsOneWidget);
+    vlc.emit(VlcMediaEventType.playing, isPlaying: true);
+    await settle(tester);
+    await wait(1500);
+    expect(controls, findsOneWidget);
+    await wait(1500);
+    expect(controls, findsNothing);
+
+    // Toucher l'image les ramène, se servir d'un bouton les garde.
+    await tester.tapAt(const Offset(200, 112));
+    await settle(tester);
+    expect(controls, findsOneWidget);
+    await wait(1500);
+    await tap(tester, find.byTooltip('Couper le son'));
+    await wait(1500);
+    expect(controls, findsOneWidget);
+    await wait(1500);
+    expect(controls, findsNothing);
+
+    // En pause, elles restent.
+    await tester.tapAt(const Offset(200, 112));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Pause'));
+    vlc.emit(VlcMediaEventType.paused);
+    await settle(tester);
+    await wait(5000);
+    expect(controls, findsOneWidget);
+    expect(vlc.opened, hasLength(1));
+  });
+
   testWidgets('glisser sur la vidéo règle le volume du téléphone', (
     tester,
   ) async {
