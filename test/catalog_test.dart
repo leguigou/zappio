@@ -1,0 +1,114 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zappio/services/catalog.dart';
+import 'package:zappio/services/playlist_repository.dart';
+
+const _playlist = '''
+#EXTM3U
+#EXTINF:-1 tvg-id="Tele.fr@SD" group-title="News",Télé Infos
+https://example.invalid/1
+#EXTINF:-1 tvg-id="Kids.fr@SD" group-title="Kids;News",Junior
+https://example.invalid/2
+#EXTINF:-1 tvg-id="Sport.uk@SD" group-title="Sports",Sport TV
+https://example.invalid/3
+''';
+
+void main() {
+  late Directory directory;
+  late http.Response Function() answer;
+
+  Future<Catalog> newCatalog() async => Catalog(
+    PlaylistRepository(
+      directory: directory,
+      preferences: await SharedPreferences.getInstance(),
+      client: MockClient((_) async => answer()),
+    ),
+  );
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    directory = Directory.systemTemp.createTempSync('zappio');
+    answer = () => http.Response.bytes(utf8.encode(_playlist), 200);
+  });
+  tearDown(() => directory.deleteSync(recursive: true));
+
+  List<String> names(Catalog c) => [for (final v in c.visible) v.name];
+
+  test('recherche sans accents et cumule les filtres', () async {
+    final catalog = await newCatalog();
+    await catalog.importUrl('example.invalid/list.m3u');
+    expect(names(catalog), ['Télé Infos', 'Junior', 'Sport TV']);
+
+    catalog.search('infos TELE');
+    expect(names(catalog), ['Télé Infos']);
+
+    catalog
+      ..clearFilters()
+      ..selectCountry('fr')
+      ..selectCategory('Kids');
+    expect(names(catalog), ['Junior']);
+    expect(catalog.countries.map((c) => (c.label, c.count)), [
+      ('France', 2),
+      ('Royaume-Uni', 1),
+    ]);
+    expect(catalog.categories.map((c) => (c.label, c.count)), [
+      ('Enfants', 1),
+      ('Infos', 2),
+      ('Sport', 1),
+    ]);
+  });
+
+  test('retrouve playlist et favoris au redémarrage, sans réseau', () async {
+    final first = await newCatalog();
+    await first.importUrl('https://example.invalid/list.m3u');
+    await first.toggleFavorite(first.visible.last);
+
+    answer = () => throw const SocketException('hors ligne');
+    final second = await newCatalog();
+    await second.restore();
+    second.showFavoritesOnly(true);
+    expect(names(second), ['Sport TV']);
+  });
+
+  test('un import raté garde la playlist précédente', () async {
+    final catalog = await newCatalog();
+    await catalog.importUrl('https://example.invalid/list.m3u');
+
+    for (final bad in [
+      () => http.Response('absent', 404),
+      () => http.Response('<html></html>', 200),
+      () => throw const SocketException('hors ligne'),
+    ]) {
+      answer = bad;
+      await expectLater(
+        catalog.importUrl('https://example.invalid/autre.m3u'),
+        throwsA(isA<PlaylistException>()),
+      );
+      expect(catalog.loading, isFalse);
+      expect(catalog.visible, hasLength(3));
+    }
+    final restarted = await newCatalog();
+    await restarted.restore();
+    expect(restarted.visible, hasLength(3));
+  });
+
+  test('l’actualisation garde les filtres', () async {
+    final catalog = await newCatalog();
+    await catalog.importUrl('https://example.invalid/list.m3u');
+    catalog.selectCountry('fr');
+    await catalog.refresh();
+    expect(names(catalog), ['Télé Infos', 'Junior']);
+  });
+
+  test('refuse les adresses inutilisables', () {
+    for (final bad in ['', 'bonjour', 'ftp://a.fr/x', 'file:///etc/passwd']) {
+      expect(() => parseUserUrl(bad), throwsA(isA<PlaylistException>()));
+    }
+    expect(parseUserUrl(' a.fr/x.m3u ').toString(), 'https://a.fr/x.m3u');
+  });
+}

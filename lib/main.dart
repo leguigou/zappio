@@ -1,0 +1,18 @@
+import 'package:flutter/widgets.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app.dart';
+import 'services/catalog.dart';
+import 'services/playlist_repository.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final catalog = Catalog(
+    PlaylistRepository(
+      directory: await getApplicationSupportDirectory(),
+      preferences: await SharedPreferences.getInstance(),
+    ),
+  );
+  runApp(ZappioApp(catalog: catalog));
+}

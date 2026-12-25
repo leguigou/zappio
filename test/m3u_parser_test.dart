@@ -1,0 +1,84 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zappio/services/m3u_parser.dart';
+import 'package:zappio/services/playlist_repository.dart';
+
+void main() {
+  test('lit le nom, l’identifiant, le logo, les catégories et l’URL', () {
+    final channel = parseM3u('''
+#EXTM3U
+#EXTINF:-1 tvg-id="Sport.fr@SD" tvg-logo="https://example.invalid/l.png" group-title="Sports;Public",Sport TV (1080p) [Not 24/7;Geo-blocked]
+https://example.invalid/sport.m3u8
+''').single;
+    expect(channel.name, 'Sport TV');
+    expect(channel.quality, '1080p');
+    expect(channel.notes, ['Not 24/7', 'Geo-blocked']);
+    expect(channel.country, 'fr');
+    expect(channel.categories, ['Sports', 'Public']);
+    expect(channel.logo, Uri.parse('https://example.invalid/l.png'));
+    expect(channel.url, Uri.parse('https://example.invalid/sport.m3u8'));
+  });
+
+  test('garde les virgules des attributs et du titre', () {
+    final channel = parseM3u(
+      '#EXTINF:-1 group-title="Infos, débats",Paris, Lyon\nhttp://a.invalid/1',
+    ).single;
+    expect(channel.categories, ['Infos, débats']);
+    expect(channel.name, 'Paris, Lyon');
+  });
+
+  test('récupère les en-têtes exigés, sans déborder sur la suivante', () {
+    final channels = parseM3u('''
+#EXTINF:-1,A
+#EXTVLCOPT:http-referrer=https://ref.invalid/?a=b
+#EXTVLCOPT:http-user-agent=Agent/1.0
+http://a.invalid/1
+#EXTINF:-1,B
+http://a.invalid/2
+''');
+    expect(channels[0].referrer, 'https://ref.invalid/?a=b');
+    expect(channels[0].userAgent, 'Agent/1.0');
+    expect(channels[1].referrer, isNull);
+    expect(channels[1].userAgent, isNull);
+  });
+
+  test('résout les chemins relatifs, ou les ignore sans adresse', () {
+    const content =
+        '#EXTINF:-1,A\nlive/a.m3u8\n#EXTINF:-1,B\nhttp://b.invalid/b';
+    expect(
+      parseM3u(
+        content,
+        source: Uri.parse('https://a.invalid/tv/list.m3u'),
+      ).first.url,
+      Uri.parse('https://a.invalid/tv/live/a.m3u8'),
+    );
+    expect(parseM3u(content).map((c) => c.name), ['B']);
+  });
+
+  test('« Undefined » n’est pas une catégorie', () {
+    final channel = parseM3u(
+      '#EXTINF:-1 group-title="Undefined",A\nhttp://a.invalid/1',
+    ).single;
+    expect(channel.categories, isEmpty);
+  });
+
+  test('une playlist HLS est une seule chaîne, pas une liste de segments', () {
+    const hls = '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nseg1.ts';
+    final source = Uri.parse('https://live.invalid/index.m3u8');
+    expect(parseM3u(hls, source: source).single.url, source);
+    expect(() => parseM3u(hls), throwsA(isA<M3uFormatException>()));
+  });
+
+  test('refuse un contenu qui n’est pas une playlist', () {
+    expect(
+      () => parseM3u('<html><body>Erreur</body></html>'),
+      throwsA(isA<M3uFormatException>()),
+    );
+  });
+
+  test('accepte les fins de ligne Windows et l’ancien encodage', () {
+    final bytes = latin1.encode('#EXTINF:-1,Télé\r\nhttp://a.invalid/1\r\n');
+    expect(parseM3u(decodePlaylist(bytes)).single.name, 'Télé');
+  });
+}
