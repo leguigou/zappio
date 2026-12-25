@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
 import '../models/programme.dart';
+import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
@@ -89,7 +90,8 @@ class _ProgrammeTabState extends State<ProgrammeTab> {
     final covered = guide.covered(widget.catalog.playlist!.channels);
     final channels = [
       ...covered.where(widget.catalog.isFavorite),
-      ...covered.where((c) => !widget.catalog.isFavorite(c)),
+      ...AvailabilityScope.of(context)
+          .shown(covered.where((c) => !widget.catalog.isFavorite(c)).toList()),
     ];
     final end = guide.end;
     return Stack(

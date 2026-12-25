@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'services/availability.dart';
 import 'services/catalog.dart';
 import 'services/diagnostics.dart';
 import 'services/guide.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
         path: '${directory.path}/guide.db',
         preferences: preferences,
       ),
+      availability: Availability(preferences: preferences),
       updates: Updates(
         directory: Directory('${cache.path}/updates'),
         installedCode: int.parse(package.buildNumber),

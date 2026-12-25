@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
+import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/updates.dart';
@@ -51,7 +52,9 @@ class _LiveTabState extends State<LiveTab> {
     final airing = group != null
         ? const <Channel>[]
         : [
-            for (final channel in guide.covered(catalog.playlist!.channels))
+            for (final channel in AvailabilityScope.of(
+              context,
+            ).shown(guide.covered(catalog.playlist!.channels)))
               if (!catalog.isFavorite(channel) &&
                   guide.current(channel) != null)
                 channel,

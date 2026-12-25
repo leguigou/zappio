@@ -4,6 +4,7 @@ import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
+import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
@@ -668,7 +669,9 @@ class _DetailsState extends State<_Details> {
     final catalog = widget.catalog;
     final channels = switch (_zap) {
       _Zap.mine => catalog.favorites(),
-      _Zap.similar => catalog.similarTo(channel),
+      _Zap.similar => AvailabilityScope.of(
+        context,
+      ).shown(catalog.similarTo(channel)),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

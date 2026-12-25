@@ -3,6 +3,7 @@ library;
 
 import '../models/channel.dart';
 import '../models/programme.dart';
+import 'availability.dart';
 
 String categoryLabel(String category) => _categories[category] ?? category;
 
@@ -21,6 +22,13 @@ String noteLabel(String note) => switch (note) {
   'Geo-blocked' => 'Bloquée selon le pays',
   'Not 24/7' => 'Pas en continu',
   _ => note,
+};
+
+/// Pourquoi une chaîne est grisée, ou `null` si elle ne l'est pas.
+String? unavailableLabel(ChannelState? state) => switch (state) {
+  ChannelState.blocked => 'Accès bloqué',
+  ChannelState.down => 'Hors service',
+  ChannelState.working || null => null,
 };
 
 /// Résumé d'une chaîne : « 🇫🇷 · 1080p · 2 versions · Infos ».

@@ -41,11 +41,17 @@ class PlayerSession extends ChangeNotifier {
     this.debug = false,
     this.newTimeShift,
     this.findPicture,
+    this.onStarted,
+    this.onFailed,
   });
 
   /// Appelé à chaque nouvelle chaîne lancée.
   final void Function(Channel channel) onOpened;
   final void Function(StreamQuality quality)? onQualityChanged;
+
+  /// La chaîne se lit, ou aucune de ses versions n'a fonctionné.
+  final void Function(Channel channel)? onStarted;
+  final void Function(Channel channel)? onFailed;
 
   /// Prépare la copie d'un direct pendant une pause. Sans elle, la lecture
   /// reprend au direct.
@@ -478,6 +484,7 @@ class PlayerSession extends ChangeNotifier {
     if (value.isPlaying && !_started) {
       _startTimer?.cancel();
       _started = true;
+      if (!_delayed) onStarted?.call(_channel!);
       if (_muted) _applyVolume();
     }
     // VLC signale la position plusieurs fois par seconde : on ne redessine
@@ -570,6 +577,8 @@ class PlayerSession extends ChangeNotifier {
       _setNotice('Essai d’une autre version de la chaîne');
     } else {
       _failure = message;
+      // Une version choisie à la main ne dit rien des autres.
+      if (_pinned == null) onFailed?.call(_channel!);
       _release();
       _dropShift();
       unawaited(WakelockPlus.disable());

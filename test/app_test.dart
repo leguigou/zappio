@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zappio/app.dart';
 import 'package:zappio/models/channel.dart';
+import 'package:zappio/services/availability.dart';
 import 'package:zappio/services/catalog.dart';
 import 'package:zappio/services/diagnostics.dart';
 import 'package:zappio/services/guide.dart';
@@ -39,6 +40,9 @@ void main() {
   late Catalog catalog;
   late Guide guide;
   late Updates updates;
+  late Availability availability;
+  var statusCode = 200;
+  final tested = <String>[];
   var latest = '';
   var offline = false;
   final requested = <String>[];
@@ -75,6 +79,17 @@ void main() {
       ),
     );
     addTearDown(updates.dispose);
+    statusCode = 200;
+    tested.clear();
+    availability = Availability(
+      preferences: await SharedPreferences.getInstance(),
+      client: MockClient((request) async {
+        tested.add(request.url.pathSegments.last);
+        return http.Response('#EXTM3U\n#EXTINF:2,\na.ts', statusCode);
+      }),
+      device: () async => (wifi: true, network: 'Wi-Fi', freeBytes: 0),
+    );
+    addTearDown(availability.dispose);
     catalog = Catalog(
       PlaylistRepository(
         directory: directory,
@@ -110,7 +125,12 @@ void main() {
       () => catalog.importUrl('https://example.invalid/list.m3u'),
     );
     await tester.pumpWidget(
-      ZappioApp(catalog: catalog, guide: guide, updates: updates),
+      ZappioApp(
+        catalog: catalog,
+        guide: guide,
+        updates: updates,
+        availability: availability,
+      ),
     );
     await settle(tester);
   }
@@ -119,7 +139,12 @@ void main() {
     'premier lancement : playlist par défaut, filtre par pays, lecture',
     (tester) async {
       await tester.pumpWidget(
-        ZappioApp(catalog: catalog, guide: guide, updates: updates),
+        ZappioApp(
+          catalog: catalog,
+          guide: guide,
+          updates: updates,
+          availability: availability,
+        ),
       );
       // L'écriture sur disque et l'analyse se font hors de l'horloge simulée.
       for (var i = 0; i < 200 && catalog.playlist == null; i++) {
@@ -301,6 +326,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('chaînes indisponibles : grisées, puis masquées', (tester) async {
+    await start(tester);
+    // Un onglet caché ne teste rien.
+    await tester.pump(const Duration(seconds: 1));
+    expect(tested, isEmpty);
+
+    statusCode = 403;
+    await tap(tester, find.text('Explorer'));
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(tested, unorderedEquals(['info.m3u8', 'sport.m3u8']));
+    expect(find.text('Accès bloqué'), findsNWidgets(2));
+
+    // Une chaîne qui se lit finalement n'est plus grisée.
+    await tap(tester, find.text('Sport TV').last);
+    vlc.emit(VlcMediaEventType.playing, isPlaying: true);
+    await settle(tester);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tester.ensureVisible(find.text('Disponibles'));
+    await tap(tester, find.text('Disponibles'));
+    expect(find.text('1 chaîne'), findsOneWidget);
+    expect(find.text('Info TV'), findsNothing);
+    await tap(tester, find.text('Disponibles'));
+    expect(find.text('2 chaînes'), findsOneWidget);
+    expect(tested, hasLength(2));
+  });
+
   testWidgets('programme TV sans guide : proposer de le télécharger', (
     tester,
   ) async {
@@ -342,7 +395,12 @@ void main() {
   ) async {
     offline = true;
     await tester.pumpWidget(
-      ZappioApp(catalog: catalog, guide: guide, updates: updates),
+      ZappioApp(
+        catalog: catalog,
+        guide: guide,
+        updates: updates,
+        availability: availability,
+      ),
     );
     await settle(tester);
     expect(find.text('Importer une adresse'), findsOneWidget);
@@ -380,6 +438,16 @@ void main() {
     expect(tester.getBottomLeft(find.text('Licences')).dy, lessThan(640 - 48));
     await tap(tester, find.text('Mode diagnostic'));
     expect(catalog.debug, isTrue);
+    await tester.scrollUntilVisible(
+      find.byTooltip('Actualiser le guide TV'),
+      -80,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tap(tester, find.byTooltip('Actualiser le guide TV'));
     await tester.drag(find.byType(ListView).last, const Offset(0, 600));
     await settle(tester);
@@ -504,7 +572,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
       channel,
-      (_) async => {'unmetered': false, 'free': 5000000000},
+      (_) async => {'wifi': false, 'network': 'mobile', 'free': 5000000000},
     );
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await start(tester);

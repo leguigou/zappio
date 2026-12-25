@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -80,8 +81,8 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "read") {
                     result.success(
                         mapOf(
-                            // Une connexion est limitée en 4G/5G, mais aussi en partage.
-                            "unmetered" to !network.isActiveNetworkMetered,
+                            "wifi" to onWifi(network),
+                            "network" to describe(network),
                             "free" to cacheDir.usableSpace,
                         ),
                     )
@@ -103,6 +104,36 @@ class MainActivity : FlutterActivity() {
                     result.error("fichier", e.message, null)
                 }
             }
+    }
+
+    /**
+     * Connexion sans forfait mobile. `isActiveNetworkMetered` ne suffit pas : Android
+     * dit « limités » un Wi-Fi réglé ainsi, ou presque tous les VPN.
+     */
+    private fun onWifi(manager: ConnectivityManager): Boolean {
+        if (!manager.isActiveNetworkMetered) return true
+        val active = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+        if (active.isLocal) return true
+        if (!active.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false
+        // Un VPN ne dit pas toujours par où il passe.
+        @Suppress("DEPRECATION")
+        return manager.allNetworks.any { manager.getNetworkCapabilities(it)?.isLocal == true }
+    }
+
+    private val NetworkCapabilities.isLocal: Boolean
+        get() = hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+
+    /** Pour le diagnostic, par exemple « Wi-Fi, VPN, limitée ». */
+    private fun describe(manager: ConnectivityManager): String {
+        val active = manager.getNetworkCapabilities(manager.activeNetwork) ?: return "aucune"
+        return listOfNotNull(
+            "Wi-Fi".takeIf { active.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) },
+            "câble".takeIf { active.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) },
+            "mobile".takeIf { active.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) },
+            "VPN".takeIf { active.hasTransport(NetworkCapabilities.TRANSPORT_VPN) },
+            "limitée".takeIf { manager.isActiveNetworkMetered },
+        ).joinToString()
     }
 
     private val pipSupported: Boolean

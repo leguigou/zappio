@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
+import '../services/availability.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
 import '../theme.dart';
+import 'availability_watch.dart';
 import 'logo_image.dart';
 import 'programme_widgets.dart';
 
@@ -65,72 +67,87 @@ class ChannelCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(16);
     final now = GuideScope.of(context).current(channel);
+    final unavailable = unavailableLabel(
+      AvailabilityScope.of(context).stateOf(channel),
+    );
     return Semantics(
       button: true,
-      label: [channel.name, ?now?.title].join(', '),
+      label: [channel.name, ?unavailable, ?now?.title].join(', '),
       excludeSemantics: true,
       onTap: onTap,
       // Le nom sous la carte lance aussi la chaîne.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Column(
-          children: [
-            Expanded(
-              // Son propre Material : sinon le fond de la carte déborderait de la
-              // grille pendant le défilement.
-              child: Material(
-                type: MaterialType.transparency,
-                child: Ink(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(color: ZColors.outline, width: 0.8),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [ZColors.surfaceHigh, ZColors.surface],
+        child: AvailabilityWatch(
+          channel: channel,
+          child: Column(
+            children: [
+              Expanded(
+                // Son propre Material : sinon le fond de la carte déborderait de la
+                // grille pendant le défilement.
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Ink(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      borderRadius: radius,
+                      border: Border.all(color: ZColors.outline, width: 0.8),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [ZColors.surfaceHigh, ZColors.surface],
+                      ),
                     ),
-                  ),
-                  child: InkWell(
-                    borderRadius: radius,
-                    onTap: onTap,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: ChannelLogo(channel: channel, width: 90),
-                        ),
-                        if (now != null)
-                          Positioned(
-                            left: 12,
-                            right: 12,
-                            bottom: 6,
-                            child: ProgrammeProgress(programme: now),
+                    child: InkWell(
+                      borderRadius: radius,
+                      onTap: onTap,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: ChannelLogo(channel: channel, width: 90),
                           ),
-                      ],
+                          if (unavailable != null)
+                            const Positioned(
+                              top: 8,
+                              right: 8,
+                              child: Icon(Icons.cloud_off, size: 18),
+                            ),
+                          if (now != null)
+                            Positioned(
+                              left: 12,
+                              right: 12,
+                              bottom: 6,
+                              child: ProgrammeProgress(programme: now),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              channel.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-            ),
-            // Laissée vide sans programme, pour aligner les cartes voisines.
-            if (showProgramme)
+              const SizedBox(height: 6),
               Text(
-                now?.title ?? '',
+                channel.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, color: ZColors.muted),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-          ],
+              // Laissée vide sans programme, pour aligner les cartes voisines.
+              if (showProgramme)
+                Text(
+                  now?.title ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, color: ZColors.muted),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -158,7 +175,12 @@ class ChannelRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = GuideScope.of(context).current(channel);
+    final unavailable = unavailableLabel(
+      AvailabilityScope.of(context).stateOf(channel),
+    );
+    final now = unavailable == null
+        ? GuideScope.of(context).current(channel)
+        : null;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: Material(
@@ -171,46 +193,57 @@ class ChannelRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
             child: Row(
               children: [
-                SizedBox(
-                  width: 72,
-                  height: 44,
-                  child: ChannelLogo(channel: channel, width: 72),
-                ),
-                Container(
-                  width: 1,
-                  height: 32,
-                  margin: const EdgeInsets.symmetric(horizontal: 14),
-                  color: ZColors.outline,
-                ),
-                if (active) ...[
-                  const Icon(Icons.graphic_eq, color: ZColors.lime),
-                  const SizedBox(width: 12),
-                ],
                 Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        channel.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
+                  child: AvailabilityWatch(
+                    channel: channel,
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 72,
+                          height: 44,
+                          child: ChannelLogo(channel: channel, width: 72),
                         ),
-                      ),
-                      Text(
-                        now?.title ?? channelDetails(channel),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: ZColors.muted),
-                      ),
-                      if (now != null) ...[
-                        const SizedBox(height: 5),
-                        ProgrammeProgress(programme: now),
+                        Container(
+                          width: 1,
+                          height: 32,
+                          margin: const EdgeInsets.symmetric(horizontal: 14),
+                          color: ZColors.outline,
+                        ),
+                        if (active) ...[
+                          const Icon(Icons.graphic_eq, color: ZColors.lime),
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                channel.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                unavailable ??
+                                    now?.title ??
+                                    channelDetails(channel),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: ZColors.muted),
+                              ),
+                              if (now != null) ...[
+                                const SizedBox(height: 5),
+                                ProgrammeProgress(programme: now),
+                              ],
+                            ],
+                          ),
+                        ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
                 trailing ?? const SizedBox(width: 8),

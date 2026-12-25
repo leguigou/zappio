@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
@@ -66,6 +67,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final guide = GuideScope.of(context);
+    final availability = AvailabilityScope.of(context);
     final padding = MediaQuery.paddingOf(context);
     return Scaffold(
       body: Stack(
@@ -94,6 +96,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         icon: Icons.refresh,
                         busy: _refreshingGuide,
                         onPressed: () => _refreshGuide(guide),
+                      ),
+                    ),
+                  ],
+                ),
+                _Card(
+                  children: [
+                    MergeSemantics(
+                      child: _Tile(
+                        icon: Icons.cloud_off,
+                        title: 'Masquer les chaînes indisponibles',
+                        subtitle: 'Testées en Wi-Fi quand elles s’affichent',
+                        onTap: () => availability.saveHideUnavailable(
+                          !availability.hideUnavailable,
+                        ),
+                        trailing: Switch(
+                          value: availability.hideUnavailable,
+                          inactiveThumbColor: ZColors.muted,
+                          onChanged: availability.saveHideUnavailable,
+                        ),
                       ),
                     ),
                   ],

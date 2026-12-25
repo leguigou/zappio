@@ -103,7 +103,7 @@ sd.m3u8
     setUp(() {
       directory = Directory.systemTemp.createTempSync('zappio');
       addTearDown(() => directory.deleteSync(recursive: true));
-      device = (unmetered: true, freeBytes: 5000000000);
+      device = (wifi: true, network: 'test', freeBytes: 5000000000);
       newest = 104;
       broken = false;
       asked.clear();
@@ -170,12 +170,12 @@ sd.m3u8
         return shift.stopped;
       }
 
-      device = (unmetered: false, freeBytes: 5000000000);
+      device = (wifi: false, network: 'test', freeBytes: 5000000000);
       expect(await reason(), contains('Wi-Fi'));
-      device = (unmetered: true, freeBytes: 1000);
+      device = (wifi: true, network: 'test', freeBytes: 1000);
       expect(await reason(), contains('place'));
       expect(asked, isEmpty);
-      device = (unmetered: true, freeBytes: 5000000000);
+      device = (wifi: true, network: 'test', freeBytes: 5000000000);
       broken = true;
       expect(await reason(), contains('connexion'));
     });

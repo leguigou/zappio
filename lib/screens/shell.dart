@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
+import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/picture_check.dart';
@@ -30,11 +31,13 @@ class Shell extends StatefulWidget {
     required this.catalog,
     required this.guide,
     required this.updates,
+    required this.availability,
   });
 
   final Catalog catalog;
   final Guide guide;
   final Updates updates;
+  final Availability availability;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -47,6 +50,8 @@ class _ShellState extends State<Shell> {
     onQualityChanged: _catalog.saveQuality,
     debug: _catalog.debug,
     findPicture: findPicture,
+    onStarted: widget.availability.played,
+    onFailed: widget.availability.failed,
     newTimeShift: (source, height) =>
         TimeShift(source: source, height: height, directory: _pauses),
   );

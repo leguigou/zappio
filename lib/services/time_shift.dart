@@ -179,7 +179,8 @@ class TimeShift extends ChangeNotifier {
   Future<bool> _allowed(int freeBytes) async {
     final state = await device();
     if (_closed) return false;
-    if (state == null || !state.unmetered) {
+    if (state == null || !state.wifi) {
+      journal.add('Pause sans copie, connexion : ${state?.network}');
       _stop('Longue pause disponible en Wi-Fi seulement');
       return false;
     }

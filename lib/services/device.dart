@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
-typedef DeviceState = ({bool unmetered, int freeBytes});
+/// `network` décrit la connexion pour le diagnostic.
+typedef DeviceState = ({bool wifi, String network, int freeBytes});
 
 /// Connexion et place libre du téléphone. `null` si Android ne répond pas.
 Future<DeviceState?> readDevice() async {
@@ -9,7 +10,8 @@ Future<DeviceState?> readDevice() async {
         .invokeMapMethod<String, Object>('read');
     if (state == null) return null;
     return (
-      unmetered: state['unmetered']! as bool,
+      wifi: state['wifi']! as bool,
+      network: state['network']! as String,
       freeBytes: state['free']! as int,
     );
   } on MissingPluginException {

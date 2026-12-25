@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
+import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/labels.dart';
 import '../theme.dart';
@@ -85,7 +86,8 @@ class _ExploreTabState extends State<ExploreTab> {
 
   @override
   Widget build(BuildContext context) {
-    final channels = _catalog.visible;
+    final availability = AvailabilityScope.of(context);
+    final channels = availability.shown(_catalog.visible);
     final country = _catalog.country;
     final category = _catalog.category;
     return SafeArea(
@@ -134,6 +136,14 @@ class _ExploreTabState extends State<ExploreTab> {
                     category == null ? 'Catégorie' : categoryLabel(category),
                   ),
                 ),
+              PillChip(
+                tooltip: 'Masquer les chaînes indisponibles',
+                selected: availability.hideUnavailable,
+                onTap: () => availability.saveHideUnavailable(
+                  !availability.hideUnavailable,
+                ),
+                child: const Text('Disponibles'),
+              ),
               if (_catalog.hasFilters)
                 PillChip(
                   tooltip: 'Effacer les filtres',
