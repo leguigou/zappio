@@ -150,6 +150,21 @@ Future<void> showPlaylistSettings(
               updates.offerAgain();
               _checkUpdates(context, updates);
             }),
+            StatefulBuilder(
+              builder: (_, setState) => SwitchListTile(
+                secondary: const Icon(Icons.troubleshoot),
+                title: const Text('Mode diagnostic'),
+                subtitle: const Text(
+                  'Pour comprendre une chaîne qui ne se lance pas',
+                  style: TextStyle(color: ZColors.muted),
+                ),
+                value: catalog.debug,
+                onChanged: (value) async {
+                  await catalog.saveDebug(value);
+                  if (sheet.mounted) setState(() {});
+                },
+              ),
+            ),
             action(
               Icons.info_outline,
               'Licences',

@@ -128,6 +128,14 @@ class Catalog extends ChangeNotifier {
     ]..sort((a, b) => normalize(a.label).compareTo(normalize(b.label)));
   }
 
+  /// Mode diagnostic du lecteur.
+  bool get debug => _repository.debug;
+
+  Future<void> saveDebug(bool value) async {
+    await _repository.saveDebug(value);
+    notifyListeners();
+  }
+
   StreamQuality get quality => _repository.quality;
   Future<void> saveQuality(StreamQuality quality) =>
       _repository.saveQuality(quality);

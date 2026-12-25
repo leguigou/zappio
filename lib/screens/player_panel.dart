@@ -21,6 +21,7 @@ class PlayerPanel extends StatelessWidget {
     required this.session,
     required this.catalog,
     required this.onSearch,
+    required this.onDiagnostic,
   });
 
   static const miniHeight = 68.0;
@@ -29,6 +30,7 @@ class PlayerPanel extends StatelessWidget {
   final PlayerSession session;
   final Catalog catalog;
   final VoidCallback onSearch;
+  final VoidCallback onDiagnostic;
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +87,11 @@ class PlayerPanel extends StatelessWidget {
             Positioned.fromRect(
               key: const ValueKey('video'),
               rect: video,
-              child: _VideoSurface(session: session, channel: channel),
+              child: _VideoSurface(
+                session: session,
+                channel: channel,
+                onDiagnostic: onDiagnostic,
+              ),
             ),
           ],
         );
@@ -95,10 +101,15 @@ class PlayerPanel extends StatelessWidget {
 }
 
 class _VideoSurface extends StatefulWidget {
-  const _VideoSurface({required this.session, required this.channel});
+  const _VideoSurface({
+    required this.session,
+    required this.channel,
+    required this.onDiagnostic,
+  });
 
   final PlayerSession session;
   final Channel channel;
+  final VoidCallback onDiagnostic;
 
   @override
   State<_VideoSurface> createState() => _VideoSurfaceState();
@@ -144,6 +155,11 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   dimension: mini ? 20 : 40,
                   child: const CircularProgressIndicator(strokeWidth: 3),
                 ),
+              ),
+            if (!mini && session.isSlow)
+              const Align(
+                alignment: Alignment(0, 0.45),
+                child: Text('La chaîne tarde à répondre…'),
               ),
             if (failure != null)
               mini
@@ -201,6 +217,14 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                       )
                     : const SizedBox(),
               ),
+              if (!live || session.debug)
+                IconButton(
+                  tooltip: 'Diagnostic',
+                  icon: const Icon(Icons.troubleshoot, shadows: _shadow),
+                  iconSize: 28,
+                  color: Colors.white,
+                  onPressed: widget.onDiagnostic,
+                ),
               if (live) const _LiveBadge(),
             ],
           ),

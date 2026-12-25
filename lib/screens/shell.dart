@@ -7,6 +7,7 @@ import '../services/player_session.dart';
 import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
+import 'diagnostic_sheet.dart';
 import 'explore_tab.dart';
 import 'favorites_tab.dart';
 import 'live_tab.dart';
@@ -38,6 +39,7 @@ class _ShellState extends State<Shell> {
     onOpened: _catalog.addRecent,
     quality: _catalog.quality,
     onQualityChanged: _catalog.saveQuality,
+    debug: _catalog.debug,
   );
   final _searchFocus = FocusNode();
   _Tab _tab = _Tab.live;
@@ -47,6 +49,7 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    _catalog.addListener(_applyDebug);
     _catalog.addListener(_startGuide);
     // Sans réseau, on cherchera au prochain lancement.
     widget.updates.check().ignore();
@@ -61,6 +64,8 @@ class _ShellState extends State<Shell> {
     if (_catalog.playlist == null) await _catalog.importUrl(defaultPlaylist);
   }
 
+  void _applyDebug() => _session.debug = _catalog.debug;
+
   /// Inutile de télécharger le guide avant d'avoir des chaînes.
   void _startGuide() {
     if (_catalog.playlist == null) return;
@@ -70,7 +75,9 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
-    _catalog.removeListener(_startGuide);
+    _catalog
+      ..removeListener(_startGuide)
+      ..removeListener(_applyDebug);
     widget.guide.stop();
     _session.dispose();
     _searchFocus.dispose();
@@ -162,6 +169,11 @@ class _ShellState extends State<Shell> {
                   session: _session,
                   catalog: _catalog,
                   onSearch: _search,
+                  onDiagnostic: () => showDiagnostic(
+                    context,
+                    _session,
+                    widget.updates.installedName,
+                  ),
                 ),
             ],
           ),

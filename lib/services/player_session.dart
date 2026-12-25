@@ -7,14 +7,20 @@ import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../models/channel.dart';
+import 'diagnostics.dart';
 import 'labels.dart';
 
 enum PlayerMode { mini, expanded, fullscreen }
 
 /// Options libVLC propres à un flux. Le préfixe `:` les applique au média,
 /// comme VLC le fait lui-même pour les lignes `#EXTVLCOPT`.
-List<String> vlcOptionsFor(StreamSource source, StreamQuality quality) => [
+List<String> vlcOptionsFor(
+  StreamSource source,
+  StreamQuality quality, {
+  bool debug = false,
+}) => [
   '--network-caching=2000',
+  if (debug) '--verbose=2',
   if (source.userAgent != null) ':http-user-agent=${source.userAgent}',
   if (source.referrer != null) ':http-referrer=${source.referrer}',
   ...quality.vlcOptions,
@@ -30,11 +36,15 @@ class PlayerSession extends ChangeNotifier {
     required this.onOpened,
     this._quality = StreamQuality.auto,
     this.onQualityChanged,
+    this.debug = false,
   });
 
   /// Appelé à chaque nouvelle chaîne lancée.
   final void Function(Channel channel) onOpened;
   final void Function(StreamQuality quality)? onQualityChanged;
+
+  /// Mode diagnostic : VLC détaille ce qu'il fait dans le journal d'Android.
+  bool debug;
 
   /// Au-delà, on considère que la chaîne ne démarrera pas : beaucoup de
   /// flux morts ne renvoient aucune erreur.
@@ -42,6 +52,8 @@ class PlayerSession extends ChangeNotifier {
 
   /// Délai plus court quand une autre version peut prendre le relais.
   static const switchTimeout = Duration(seconds: 12);
+
+  static const _slowSeconds = 6;
 
   /// Une image immobile aussi longtemps est une coupure.
   static const _stallSeconds = 2;
@@ -69,6 +81,7 @@ class PlayerSession extends ChangeNotifier {
   String? _failure;
   String? _notice;
   Object? _lastShown;
+  String? _lastState;
   Timer? _startTimer;
   Timer? _noticeTimer;
   Timer? _ticker;
@@ -88,6 +101,7 @@ class PlayerSession extends ChangeNotifier {
   Duration _lastPosition = Duration.zero;
   bool _progressed = false;
   int _seconds = 0;
+  int _waited = 0;
   int _still = 0;
   int _stable = 0;
   final _stalls = <int>[];
@@ -119,6 +133,9 @@ class PlayerSession extends ChangeNotifier {
   String? get failure => _failure;
   bool get isPlaying => _controller?.value.isPlaying ?? false;
   bool get isWaiting => _failure == null && (!_started || _isStalled);
+
+  /// Le démarrage traîne : mieux vaut le dire.
+  bool get isSlow => _failure == null && !_started && _waited >= _slowSeconds;
   bool get _isStalled => _still >= _stallSeconds;
 
   /// Hauteur d'image réelle, ou annoncée tant qu'elle n'est pas connue.
@@ -275,11 +292,17 @@ class PlayerSession extends ChangeNotifier {
     _failure = null;
     _lastShown = null;
     _lastPosition = Duration.zero;
-    _seconds = _still = _stable = 0;
+    _seconds = _still = _stable = _waited = 0;
     _stalls.clear();
+    _lastState = null;
+    journal.add(
+      'Ouverture : ${source.name} ${source.url} (${_effective.name})',
+    );
     _controller = VlcPlayerController.network(
       source.url.toString(),
-      options: VlcPlayerOptions(extras: vlcOptionsFor(source, _effective)),
+      options: VlcPlayerOptions(
+        extras: vlcOptionsFor(source, _effective, debug: debug),
+      ),
     )..addListener(_onPlayerChanged);
     _startTimer = Timer(
       _hasSpare ? switchTimeout : startTimeout,
@@ -291,6 +314,15 @@ class PlayerSession extends ChangeNotifier {
 
   void _onPlayerChanged() {
     final value = _controller!.value;
+    final size = value.size;
+    final state =
+        '${value.playingState.name}, '
+        'image ${size.width.round()}×${size.height.round()}, '
+        '${value.audioTracksCount} piste(s) audio';
+    if (state != _lastState) {
+      _lastState = state;
+      journal.add('VLC : $state');
+    }
     if (value.hasError) return _fail('Cette chaîne est indisponible.');
     if (value.isEnded) return _fail('La diffusion est terminée.');
     if (value.isPlaying && !_started) {
@@ -309,7 +341,11 @@ class PlayerSession extends ChangeNotifier {
   /// Surveille la fluidité, chaque seconde. Sur Android, le plugin ne signale
   /// pas les coupures : on les reconnaît à la position qui n'avance plus.
   void _tick() {
-    if (!_started || !isPlaying) return;
+    if (!_started) {
+      if (++_waited == _slowSeconds) notifyListeners();
+      return;
+    }
+    if (!isPlaying) return;
     _seconds++;
     final position = _controller!.value.position;
     if (position != _lastPosition) {
@@ -331,6 +367,7 @@ class PlayerSession extends ChangeNotifier {
     // Certains flux n'indiquent jamais de position : rien à en déduire.
     if (!_progressed) return;
     _still++;
+    if (_still == _stallSeconds) journal.add('Image figée');
     if (_still == _stallSeconds) {
       _stable = 0;
       _canUpgrade = false;
@@ -357,6 +394,7 @@ class PlayerSession extends ChangeNotifier {
   }
 
   void _setNotice(String? notice) {
+    if (notice != null) journal.add(notice);
     _noticeTimer?.cancel();
     _notice = notice;
     if (notice == null) return;
@@ -368,6 +406,7 @@ class PlayerSession extends ChangeNotifier {
 
   void _fail(String message) {
     if (_failure != null) return;
+    journal.add('Échec : $message');
     _broken.add(_source!);
     if (_hasSpare) {
       _restart();
@@ -400,6 +439,7 @@ class PlayerSession extends ChangeNotifier {
       await c.dispose();
     } on Object catch (e) {
       debugPrint('Libération du lecteur : $e');
+      journal.add('Libération du lecteur : $e');
     }
   }
 

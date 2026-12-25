@@ -9,12 +9,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'services/catalog.dart';
+import 'services/diagnostics.dart';
 import 'services/guide.dart';
 import 'services/playlist_repository.dart';
 import 'services/updates.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Les erreurs du lecteur vidéo n'arrivent qu'ici : on les garde pour le
+  // diagnostic, et elles restent signalées comme d'habitude.
+  PlatformDispatcher.instance.onError = (error, _) {
+    journal.add('Erreur : $error');
+    return false;
+  };
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
       'Figtree',
