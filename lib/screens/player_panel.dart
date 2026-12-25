@@ -234,6 +234,15 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   ? const Icon(Icons.tv_off, color: ZColors.muted)
                   : _buildFailure(failure),
             if (!mini && (_showControls || failure != null)) ..._controls(),
+            if (!mini && session.isPaused)
+              Align(
+                alignment: const Alignment(0, 0.45),
+                child: Text(
+                  session.pauseStatus,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(shadows: _shadow),
+                ),
+              ),
             if (_volume case final volume? when !mini)
               IgnorePointer(
                 child: _VolumeLevel(volume: session.muted ? 0 : volume),
@@ -296,6 +305,16 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   iconSize: 28,
                   color: Colors.white,
                   onPressed: widget.onDiagnostic,
+                ),
+              if (session.behind case final behind?)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.black54,
+                  ),
+                  onPressed: session.backToLive,
+                  icon: const Icon(Icons.fast_forward, size: 20),
+                  label: Text('Direct (−${delay(behind)})'),
                 ),
             ],
           ),

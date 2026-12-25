@@ -50,6 +50,11 @@ String guideStatus(DateTime? updated) {
   return 'mis à jour le ${date.day}/${date.month} à ${clock(date)}';
 }
 
+/// Durée affichée comme sur un lecteur : `4:07`.
+String delay(Duration duration) =>
+    '${duration.inMinutes}:'
+    '${'${duration.inSeconds % 60}'.padLeft(2, '0')}';
+
 String playlistStatus(DateTime? updated) {
   if (updated == null) return '';
   final date = updated.toLocal();

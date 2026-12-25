@@ -337,6 +337,37 @@ void main() {
     expect(vlc.opened, hasLength(1));
   });
 
+  testWidgets('pause du direct : retard affiché et retour au direct', (
+    tester,
+  ) async {
+    const channel = MethodChannel('zappio/device');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {'unmetered': false, 'free': 5000000000},
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await start(tester);
+    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Info TV').last);
+    vlc.emit(VlcMediaEventType.playing, isPlaying: true);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Pause'));
+    vlc.emit(VlcMediaEventType.paused);
+    // En 4G, rien n'est enregistré.
+    for (var i = 0; i < 65; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.textContaining('Wi-Fi seulement'), findsOneWidget);
+    expect(find.textContaining('Direct (−1:0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tap(tester, find.textContaining('Direct (−'));
+    expect(vlc.opened, hasLength(2));
+    expect(find.textContaining('Direct (−'), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('fenêtre flottante : la vidéo seule, puis tout revient', (
     tester,
   ) async {

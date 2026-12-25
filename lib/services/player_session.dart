@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/channel.dart';
 import 'diagnostics.dart';
 import 'labels.dart';
+import 'time_shift.dart';
 
 enum PlayerMode { mini, expanded, fullscreen }
 
@@ -37,11 +38,16 @@ class PlayerSession extends ChangeNotifier {
     this._quality = StreamQuality.auto,
     this.onQualityChanged,
     this.debug = false,
+    this.newTimeShift,
   });
 
   /// Appelé à chaque nouvelle chaîne lancée.
   final void Function(Channel channel) onOpened;
   final void Function(StreamQuality quality)? onQualityChanged;
+
+  /// Prépare la copie d'un direct pendant une pause. Sans elle, la lecture
+  /// reprend au direct.
+  final TimeShift Function(StreamSource source, int? height)? newTimeShift;
 
   /// Mode diagnostic : VLC détaille ce qu'il fait dans le journal d'Android.
   bool debug;
@@ -71,6 +77,12 @@ class PlayerSession extends ChangeNotifier {
   /// pas insister sur une connexion trop faible.
   static const _firstUpgradeSeconds = 60;
   static const _maxUpgradeSeconds = 600;
+
+  /// Une pause aussi courte tient dans l'avance de VLC.
+  static const _shortPauseSeconds = 5;
+
+  /// Au-delà, sans copie, VLC n'a plus rien d'utile en réserve.
+  static const _staleSeconds = 30;
 
   Channel? _channel;
   StreamSource? _source;
@@ -109,6 +121,17 @@ class PlayerSession extends ChangeNotifier {
   int _upgradeAfter = _firstUpgradeSeconds;
   bool _canUpgrade = false;
 
+  TimeShift? _shift;
+
+  /// VLC lit la copie gardée sur le téléphone.
+  bool _delayed = false;
+
+  /// VLC a perdu le direct pendant la pause.
+  bool _liveLost = false;
+
+  /// Secondes de retard sur le direct.
+  int _behind = 0;
+
   Channel? get channel => _channel;
 
   /// Version en cours de lecture.
@@ -136,6 +159,21 @@ class PlayerSession extends ChangeNotifier {
 
   /// La connexion est redevenue stable : on peut proposer mieux.
   bool get canUpgrade => _canUpgrade;
+
+  /// En pause, avec la suite gardée sur le téléphone quand c'est possible.
+  bool get isPaused => _shift != null && _started && !isPlaying;
+
+  /// Ce que devient le direct pendant la pause.
+  String get pauseStatus =>
+      _shift?.stopped ??
+      (_shift?.ready ?? false
+          ? 'La suite est gardée sur le téléphone'
+          : 'Préparation de la pause…');
+
+  /// Retard sur le direct, ou `null` quand on y est.
+  Duration? get behind => _shift == null || _behind < _shortPauseSeconds
+      ? null
+      : Duration(seconds: _behind);
 
   /// Message bref à afficher sur la vidéo.
   String? get notice => _notice;
@@ -222,6 +260,7 @@ class PlayerSession extends ChangeNotifier {
   void close() {
     setMode(PlayerMode.mini);
     _release();
+    _dropShift();
     _channel = null;
     _source = null;
     _failure = null;
@@ -250,7 +289,65 @@ class PlayerSession extends ChangeNotifier {
   void togglePlay() {
     if (_failure != null) return retry();
     if (!_started) return;
-    unawaited(isPlaying ? _controller!.pause() : _controller!.play());
+    if (isPlaying) {
+      unawaited(_controller!.pause());
+      if (_shift == null) _startShift();
+    } else {
+      _resume();
+    }
+  }
+
+  void _startShift() {
+    final shift = _shift = newTimeShift?.call(_source!, height);
+    if (shift == null) return;
+    journal.add('Pause');
+    _canUpgrade = false;
+    shift.addListener(notifyListeners);
+    unawaited(shift.start());
+    notifyListeners();
+  }
+
+  void _resume() {
+    final shift = _shift;
+    if (shift == null || _delayed) {
+      unawaited(_controller!.play());
+    } else if (_behind < _shortPauseSeconds && !_liveLost) {
+      _dropShift();
+      unawaited(_controller!.play());
+      notifyListeners();
+    } else if (shift.ready) {
+      journal.add('Reprise avec $_behind s de retard');
+      _release();
+      _delayed = true;
+      _open('${shift.url}', [
+        '--network-caching=2000',
+        if (debug) '--verbose=2',
+      ]);
+      notifyListeners();
+    } else if (_behind < _staleSeconds && !_liveLost) {
+      _dropShift();
+      unawaited(_controller!.play());
+      notifyListeners();
+    } else {
+      backToLive();
+    }
+  }
+
+  /// Abandonne ce qui a été gardé et rejoint le direct.
+  void backToLive() {
+    if (_channel == null) return;
+    _restart();
+    _setNotice('Retour au direct');
+    notifyListeners();
+  }
+
+  void _dropShift() {
+    _shift
+      ?..removeListener(notifyListeners)
+      ..dispose();
+    _shift = null;
+    _delayed = _liveLost = false;
+    _behind = 0;
   }
 
   void toggleMute() {
@@ -298,7 +395,18 @@ class PlayerSession extends ChangeNotifier {
 
   void _restart() {
     _release();
+    _dropShift();
     final source = _source = _choose();
+    journal.add(
+      'Ouverture : ${source.name} ${source.url} (${_effective.name})',
+    );
+    _open(
+      source.url.toString(),
+      vlcOptionsFor(source, _effective, debug: debug),
+    );
+  }
+
+  void _open(String url, List<String> options) {
     _started = _progressed = _canUpgrade = false;
     _failure = null;
     _lastShown = null;
@@ -306,17 +414,12 @@ class PlayerSession extends ChangeNotifier {
     _seconds = _still = _stable = _waited = 0;
     _stalls.clear();
     _lastState = null;
-    journal.add(
-      'Ouverture : ${source.name} ${source.url} (${_effective.name})',
-    );
     _controller = VlcPlayerController.network(
-      source.url.toString(),
-      options: VlcPlayerOptions(
-        extras: vlcOptionsFor(source, _effective, debug: debug),
-      ),
+      url,
+      options: VlcPlayerOptions(extras: options),
     )..addListener(_onPlayerChanged);
     _startTimer = Timer(
-      _hasSpare ? switchTimeout : startTimeout,
+      _hasSpare && !_delayed ? switchTimeout : startTimeout,
       () => _fail('La chaîne ne répond pas.'),
     );
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
@@ -333,6 +436,11 @@ class PlayerSession extends ChangeNotifier {
     if (state != _lastState) {
       _lastState = state;
       journal.add('VLC : $state');
+    }
+    if ((value.hasError || value.isEnded) && _shift != null && !_delayed) {
+      // La copie prendra le relais à la reprise.
+      _liveLost = true;
+      return;
     }
     if (value.hasError) return _fail('Cette chaîne est indisponible.');
     if (value.isEnded) return _fail('La diffusion est terminée.');
@@ -352,6 +460,10 @@ class PlayerSession extends ChangeNotifier {
   /// Surveille la fluidité, chaque seconde. Sur Android, le plugin ne signale
   /// pas les coupures : on les reconnaît à la position qui n'avance plus.
   void _tick() {
+    if (_shift != null && !isPlaying) {
+      _behind++;
+      notifyListeners();
+    }
     if (!_started) {
       if (++_waited == _slowSeconds) notifyListeners();
       return;
@@ -367,6 +479,7 @@ class PlayerSession extends ChangeNotifier {
       _stable++;
       final offer =
           !_canUpgrade &&
+          _shift == null &&
           _pinned == null &&
           _quality == StreamQuality.auto &&
           _stable >= _upgradeAfter &&
@@ -395,7 +508,7 @@ class PlayerSession extends ChangeNotifier {
   }
 
   void _downgrade() {
-    if (_quality != StreamQuality.auto || _pinned != null) return;
+    if (_quality != StreamQuality.auto || _pinned != null || _delayed) return;
     final next = _nextCeiling(up: false);
     if (next == null) return;
     _ceiling = next;
@@ -418,6 +531,8 @@ class PlayerSession extends ChangeNotifier {
   void _fail(String message) {
     if (_failure != null) return;
     journal.add('Échec : $message');
+    // La copie est finie ou illisible : le direct, lui, continue.
+    if (_delayed) return backToLive();
     _broken.add(_source!);
     if (_hasSpare) {
       _restart();
@@ -425,6 +540,7 @@ class PlayerSession extends ChangeNotifier {
     } else {
       _failure = message;
       _release();
+      _dropShift();
       unawaited(WakelockPlus.disable());
     }
     notifyListeners();
@@ -457,6 +573,7 @@ class PlayerSession extends ChangeNotifier {
   @override
   void dispose() {
     _release();
+    _dropShift();
     _noticeTimer?.cancel();
     unawaited(WakelockPlus.disable());
     super.dispose();

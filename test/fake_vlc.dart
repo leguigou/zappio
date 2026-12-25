@@ -56,6 +56,15 @@ class FakeVlc extends VlcPlayerPlatform {
   Future<void> setVolume(int viewId, int volume) async => volumes.add(volume);
 
   @override
+  Future<void> play(int viewId) async {}
+
+  @override
+  Future<void> pause(int viewId) async {}
+
+  @override
+  Future<void> setPlaybackSpeed(int viewId, double speed) async {}
+
+  @override
   Future<void> dispose(int viewId) async => disposed.add(viewId);
 }
 

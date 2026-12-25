@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
@@ -5,6 +7,7 @@ import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/picture_in_picture.dart';
 import '../services/player_session.dart';
+import '../services/time_shift.dart';
 import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
@@ -41,7 +44,12 @@ class _ShellState extends State<Shell> {
     quality: _catalog.quality,
     onQualityChanged: _catalog.saveQuality,
     debug: _catalog.debug,
+    newTimeShift: (source, height) =>
+        TimeShift(source: source, height: height, directory: _pauses),
   );
+
+  /// Dossier temporaire de l'application, où vont les directs en pause.
+  final _pauses = Directory('${Directory.systemTemp.path}/zappio-pauses');
   late final PictureInPicture _pip;
   late final AppLifecycleListener _lifecycle;
   final _searchFocus = FocusNode();
@@ -52,6 +60,8 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    // Reste d'une fermeture brutale pendant une pause.
+    _pauses.delete(recursive: true).ignore();
     _pip = PictureInPicture(
       _session,
       // Un panneau ouvert masquerait la vidéo dans la petite fenêtre.

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -71,6 +72,21 @@ class MainActivity : FlutterActivity() {
                         result.error("refusé", e.message, null)
                     }
                     else -> result.notImplemented()
+                }
+            }
+        val network = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zappio/device")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "read") {
+                    result.success(
+                        mapOf(
+                            // Une connexion est limitée en 4G/5G, mais aussi en partage.
+                            "unmetered" to !network.isActiveNetworkMetered,
+                            "free" to cacheDir.usableSpace,
+                        ),
+                    )
+                } else {
+                    result.notImplemented()
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zappio/updates")

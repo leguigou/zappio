@@ -5,6 +5,7 @@ import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:flutter_vlc_player_platform_interface/flutter_vlc_player_platform_interface.dart';
 import 'package:zappio/models/channel.dart';
 import 'package:zappio/services/player_session.dart';
+import 'package:zappio/services/time_shift.dart';
 
 import 'fake_vlc.dart';
 
@@ -25,11 +26,40 @@ final _other = Channel(
   sources: [_source(1081), _source(481)],
 );
 
+class _FakeShift extends ChangeNotifier implements TimeShift {
+  @override
+  bool ready = false;
+  @override
+  String? stopped;
+  @override
+  Uri get url => Uri.parse('http://127.0.0.1:1/copie.ts');
+  bool disposed = false;
+
+  void set({bool? ready, String? stopped}) {
+    this.ready = ready ?? this.ready;
+    this.stopped = stopped;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> start() async {}
+
+  @override
+  void dispose() {
+    disposed = true;
+    super.dispose();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   final vlc = FakeVlc();
   VlcPlayerPlatform.instance = vlc;
   late PlayerSession session;
   late Duration position;
+  late _FakeShift shift;
 
   setUp(() {
     vlc.opened.clear();
@@ -47,6 +77,7 @@ void main() {
     session = PlayerSession(
       onOpened: (_) {},
       quality: quality ?? StreamQuality.auto,
+      newTimeShift: (_, _) => shift = _FakeShift(),
     );
     addTearDown(session.dispose);
     await tester.pumpWidget(
@@ -225,6 +256,110 @@ void main() {
     await freeze(tester, 60);
     expect(session.isWaiting, isFalse);
     expect(vlc.opened, hasLength(1));
+    await finish(tester);
+  });
+
+  /// Met en pause depuis le lecteur, puis attend.
+  Future<void> pause(WidgetTester tester, int seconds) async {
+    session.togglePlay();
+    vlc.emit(VlcMediaEventType.paused);
+    await tester.pump();
+    await freeze(tester, seconds);
+  }
+
+  testWidgets('longue pause : reprend dans la copie, puis au direct', (
+    tester,
+  ) async {
+    await begin(tester);
+    session.open(_tv);
+    await started(tester);
+    await play(tester, 3);
+    await pause(tester, 90);
+    shift.set(ready: true);
+    expect(session.isPaused, isTrue);
+    expect(session.pauseStatus, contains('gardée'));
+    expect(session.behind, const Duration(seconds: 90));
+    // VLC perd le direct pendant ce temps : sans importance.
+    vlc.emit(VlcMediaEventType.error);
+    await tester.pump();
+    expect(session.failure, isNull);
+
+    session.togglePlay();
+    await started(tester);
+    expect(lastOpened(), 'copie.ts');
+    expect(session.isPaused, isFalse);
+    await play(tester, 70);
+    // Le retard reste le même, et une image figée ne relance pas le direct.
+    expect(session.behind!.inSeconds, inInclusiveRange(90, 92));
+    expect(session.canUpgrade, isFalse);
+    await freeze(tester, 10);
+    expect(lastOpened(), 'copie.ts');
+    // Une deuxième pause garde la même copie.
+    await play(tester, 1);
+    final first = shift;
+    await pause(tester, 30);
+    session.togglePlay();
+    expect(identical(shift, first), isTrue);
+    vlc.emit(VlcMediaEventType.playing);
+    await play(tester, 1);
+    expect(session.behind!.inSeconds, greaterThan(115));
+
+    // Copie épuisée : retour au direct, sans message d'erreur.
+    vlc.emit(VlcMediaEventType.ended);
+    await tester.pump();
+    await started(tester);
+    expect(lastOpened(), isNot('copie.ts'));
+    expect(session.failure, isNull);
+    expect(session.behind, isNull);
+    expect(first.disposed, isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('courte pause : VLC reprend seul', (tester) async {
+    await begin(tester);
+    session.open(_tv);
+    await started(tester);
+    await play(tester, 3);
+    await pause(tester, 3);
+    shift.set(ready: true);
+    session.togglePlay();
+    await tester.pump();
+    expect(vlc.opened, hasLength(1));
+    expect(shift.disposed, isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('sans copie possible, la pause ramène au direct', (tester) async {
+    await begin(tester);
+    session.open(_tv);
+    await started(tester);
+    await play(tester, 3);
+    await pause(tester, 60);
+    shift.set(stopped: 'Wi-Fi seulement');
+    expect(session.pauseStatus, 'Wi-Fi seulement');
+    session.togglePlay();
+    await started(tester);
+    expect(vlc.opened, hasLength(2));
+    expect(lastOpened(), isNot('copie.ts'));
+    expect(shift.disposed, isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('changer de chaîne ou fermer efface la copie', (tester) async {
+    await begin(tester);
+    session.open(_tv);
+    await started(tester);
+    await play(tester, 1);
+    await pause(tester, 10);
+    final first = shift;
+    session.open(_other);
+    await started(tester);
+    expect(first.disposed, isTrue);
+    expect(session.behind, isNull);
+    await play(tester, 1);
+    await pause(tester, 10);
+    session.close();
+    expect(shift.disposed, isTrue);
     await finish(tester);
   });
 
