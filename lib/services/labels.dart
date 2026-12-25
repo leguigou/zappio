@@ -50,6 +50,12 @@ String guideStatus(DateTime? updated) {
   return 'mis à jour le ${date.day}/${date.month} à ${clock(date)}';
 }
 
+String playlistStatus(DateTime? updated) {
+  if (updated == null) return '';
+  final date = updated.toLocal();
+  return '\nActualisée le ${date.day}/${date.month} à ${clock(date)}';
+}
+
 String timeRange(Programme programme) =>
     '${clock(programme.start)} – ${clock(programme.stop)}';
 

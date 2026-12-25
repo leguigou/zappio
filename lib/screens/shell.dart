@@ -43,6 +43,7 @@ class _ShellState extends State<Shell> {
     debug: _catalog.debug,
   );
   late final PictureInPicture _pip;
+  late final AppLifecycleListener _lifecycle;
   final _searchFocus = FocusNode();
   _Tab _tab = _Tab.live;
 
@@ -58,6 +59,10 @@ class _ShellState extends State<Shell> {
     );
     _catalog.addListener(_applyDebug);
     _catalog.addListener(_startGuide);
+    // L'application peut rester ouverte plusieurs jours.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => _catalog.refreshIfOld().ignore(),
+    );
     // Sans réseau, on cherchera au prochain lancement.
     widget.updates.check().ignore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -69,6 +74,7 @@ class _ShellState extends State<Shell> {
   Future<void> _loadPlaylist() async {
     await _catalog.restore();
     if (_catalog.playlist == null) await _catalog.importUrl(defaultPlaylist);
+    _catalog.refreshIfOld().ignore();
   }
 
   void _applyDebug() => _session.debug = _catalog.debug;
@@ -86,6 +92,7 @@ class _ShellState extends State<Shell> {
       ..removeListener(_startGuide)
       ..removeListener(_applyDebug);
     widget.guide.stop();
+    _lifecycle.dispose();
     _pip.dispose();
     _session.dispose();
     _searchFocus.dispose();

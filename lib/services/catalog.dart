@@ -16,6 +16,10 @@ class Catalog extends ChangeNotifier {
 
   static const maxRecents = 30;
 
+  /// Un peu moins d'un jour, pour ne pas sauter le lendemain à la même heure.
+  static const _maxAge = Duration(hours: 20);
+  static const _retryDelay = Duration(minutes: 15);
+
   final PlaylistRepository _repository;
   final List<String> _favorites;
   final Map<String, Set<String>> _groups;
@@ -28,12 +32,16 @@ class Catalog extends ChangeNotifier {
   List<Facet> _categories = const [];
   List<Facet> _countries = const [];
   bool _loading = false;
+  DateTime? _lastAttempt;
   String _query = '';
   String? _category;
   String? _country;
 
   Playlist? get playlist => _playlist;
   bool get loading => _loading;
+
+  /// Date du dernier téléchargement de la playlist.
+  DateTime? get updatedAt => _repository.updatedAt;
   List<Channel> get visible => _visible;
   List<Facet> get categories => _categories;
   List<Facet> get countries => _countries;
@@ -55,6 +63,37 @@ class Catalog extends ChangeNotifier {
     final url = _playlist?.url;
     if (url == null) return;
     await _load(() => _repository.importUrl(url.toString()), keepFilters: true);
+  }
+
+  /// Actualise en arrière-plan une playlist de la veille. Sans réseau ou si le
+  /// site est en panne, l'ancienne reste en place, sans message.
+  Future<void> refreshIfOld() async {
+    final current = _playlist;
+    final url = current?.url;
+    final now = _repository.now();
+    bool older(DateTime? date, Duration age) =>
+        date == null || now.difference(date).abs() >= age;
+    if (url == null ||
+        _loading ||
+        !older(updatedAt, _maxAge) ||
+        !older(_lastAttempt, _retryDelay)) {
+      return;
+    }
+    _lastAttempt = now;
+    final Playlist playlist;
+    final List<int> bytes;
+    try {
+      (playlist, bytes) = await _repository.download(url.toString());
+    } on PlaylistException catch (e) {
+      debugPrint('Actualisation de la playlist : $e');
+      return;
+    }
+    // Une autre playlist a pu être choisie pendant le téléchargement.
+    if (_loading || _playlist != current || playlist.channels.isEmpty) return;
+    await _load(() async {
+      await _repository.save(playlist, bytes);
+      return playlist;
+    }, keepFilters: true);
   }
 
   Future<void> _load(

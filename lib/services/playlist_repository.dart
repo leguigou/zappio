@@ -36,14 +36,17 @@ class PlaylistRepository {
     required this.directory,
     required this.preferences,
     http.Client? client,
+    this.now = DateTime.now,
   }) : _client = client ?? http.Client();
 
   final Directory directory;
   final SharedPreferences preferences;
   final http.Client _client;
+  final DateTime Function() now;
 
   static const _labelKey = 'playlist.label';
   static const _urlKey = 'playlist.url';
+  static const _dateKey = 'playlist.date';
   static const _favoritesKey = 'favorites';
   static const _groupsKey = 'favorites.groups';
   static const _recentsKey = 'recents';
@@ -96,6 +99,12 @@ class PlaylistRepository {
 
   Future<void> saveDebug(bool value) => preferences.setBool(_debugKey, value);
 
+  /// Date du dernier téléchargement, inconnue pour un fichier local.
+  DateTime? get updatedAt {
+    final date = preferences.getInt(_dateKey);
+    return date == null ? null : DateTime.fromMillisecondsSinceEpoch(date);
+  }
+
   /// La dernière playlist importée, ou `null` au premier lancement.
   Future<Playlist?> loadLast() async {
     final label = preferences.getString(_labelKey);
@@ -109,6 +118,13 @@ class PlaylistRepository {
   }
 
   Future<Playlist> importUrl(String input) async {
+    final (playlist, bytes) = await download(input);
+    await save(playlist, bytes);
+    return playlist;
+  }
+
+  /// Télécharge et analyse une playlist sans toucher à celle enregistrée.
+  Future<(Playlist, List<int>)> download(String input) async {
     final url = parseUserUrl(input);
     final http.Response response;
     try {
@@ -125,28 +141,29 @@ class PlaylistRepository {
         'Le site a refusé la demande (code ${response.statusCode}).',
       );
     }
-    return _import(response.bodyBytes, label: url.host, url: url);
+    final bytes = response.bodyBytes;
+    return (await _parse(bytes, label: url.host, url: url), bytes);
   }
 
-  Future<Playlist> importFile(String name, List<int> bytes) =>
-      _import(bytes, label: name);
+  Future<Playlist> importFile(String name, List<int> bytes) async {
+    final playlist = await _parse(bytes, label: name);
+    await save(playlist, bytes);
+    return playlist;
+  }
 
-  Future<Playlist> _import(
-    List<int> bytes, {
-    required String label,
-    Uri? url,
-  }) async {
-    final playlist = await _parse(bytes, label: label, url: url);
-    // Seulement après une analyse réussie : un import raté ne doit pas
-    // écraser la playlist précédente.
+  /// Remplace la playlist enregistrée. Seulement après une analyse réussie :
+  /// un import raté ne doit pas écraser la précédente.
+  Future<void> save(Playlist playlist, List<int> bytes) async {
+    final url = playlist.url;
     await _cache.writeAsBytes(bytes, flush: true);
-    await preferences.setString(_labelKey, label);
+    await preferences.setString(_labelKey, playlist.label);
     if (url == null) {
       await preferences.remove(_urlKey);
+      await preferences.remove(_dateKey);
     } else {
       await preferences.setString(_urlKey, url.toString());
+      await preferences.setInt(_dateKey, now().millisecondsSinceEpoch);
     }
-    return playlist;
   }
 
   /// Hors du fil d'affichage : une grosse playlist pèse plusieurs mégaoctets.

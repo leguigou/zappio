@@ -10,6 +10,12 @@ import 'package:flutter_svg/flutter_svg.dart';
 /// Wikimedia demande aux applications de s'identifier.
 const _headers = {'User-Agent': 'Zappio (Android)'};
 
+/// Même dossier que le cache par défaut du plugin, limité à 200 images : les
+/// logos déjà téléchargés restent utilisables.
+final _logos = CacheManager(
+  Config(DefaultCacheManager.key, maxNrOfCacheObjects: 1000),
+);
+
 /// Logo gardé sur le téléphone après le premier téléchargement, réduit à la
 /// taille affichée et éclairci s'il est trop sombre pour l'interface.
 @immutable
@@ -31,10 +37,7 @@ class LogoImage extends ImageProvider<LogoImage> {
       OneFrameImageStreamCompleter(_load());
 
   Future<ImageInfo> _load() async {
-    final file = await DefaultCacheManager().getSingleFile(
-      url,
-      headers: _headers,
-    );
+    final file = await _logos.getSingleFile(url, headers: _headers);
     final bytes = await file.readAsBytes();
     final image = Uri.parse(url).path.toLowerCase().endsWith('.svg')
         ? await _drawSvg(bytes)

@@ -101,7 +101,8 @@ Future<void> showPlaylistSettings(
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                 ),
                 subtitle: Text(
-                  '${playlist.label} · ${playlist.channels.length} chaînes',
+                  '${playlist.label} · ${playlist.channels.length} chaînes'
+                  '${playlistStatus(catalog.updatedAt)}',
                   style: const TextStyle(color: ZColors.muted),
                 ),
               ),

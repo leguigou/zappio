@@ -21,17 +21,25 @@ https://example.invalid/3
 void main() {
   late Directory directory;
   late http.Response Function() answer;
+  var requests = 0;
+  var now = DateTime(2026, 12, 25, 20);
 
   Future<Catalog> newCatalog() async => Catalog(
     PlaylistRepository(
       directory: directory,
       preferences: await SharedPreferences.getInstance(),
-      client: MockClient((_) async => answer()),
+      now: () => now,
+      client: MockClient((_) async {
+        requests++;
+        return answer();
+      }),
     ),
   );
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    requests = 0;
+    now = DateTime(2026, 12, 25, 20);
     directory = Directory.systemTemp.createTempSync('zappio');
     answer = () => http.Response.bytes(utf8.encode(_playlist), 200);
   });
@@ -74,6 +82,60 @@ void main() {
     expect(second.visible, hasLength(3));
     expect([for (final c in second.favorites()) c.name], ['Sport TV']);
   });
+
+  test('actualise la playlist une fois par jour, en arrière-plan', () async {
+    final catalog = await newCatalog();
+    await catalog.importUrl('https://example.invalid/list.m3u');
+    catalog.selectCountry('fr');
+    await catalog.refreshIfOld();
+    expect(requests, 1);
+
+    // Le site est en panne : l'ancienne liste reste, sans insister.
+    now = now.add(const Duration(days: 1));
+    answer = () => http.Response('', 503);
+    await catalog.refreshIfOld();
+    await catalog.refreshIfOld();
+    expect(requests, 2);
+    expect(names(catalog), ['Télé Infos', 'Junior']);
+
+    now = now.add(const Duration(minutes: 20));
+    answer = () => http.Response.bytes(
+      utf8.encode(_playlist.replaceAll('Junior', 'Junior 2')),
+      200,
+    );
+    await catalog.refreshIfOld();
+    expect(names(catalog), ['Télé Infos', 'Junior 2']);
+    expect(catalog.updatedAt, now);
+    expect(catalog.loading, isFalse);
+
+    final next = await newCatalog();
+    await next.restore();
+    await next.refreshIfOld();
+    expect(names(next), contains('Junior 2'));
+    expect(requests, 3);
+  });
+
+  test(
+    'l’actualisation n’écrase pas une playlist choisie entre-temps',
+    () async {
+      final catalog = await newCatalog();
+      await catalog.importUrl('https://example.invalid/list.m3u');
+      now = now.add(const Duration(days: 1));
+      final refreshing = catalog.refreshIfOld();
+      await catalog.importFile(
+        'perso.m3u',
+        utf8.encode('#EXTM3U\n#EXTINF:-1,Perso\nhttps://example.invalid/9\n'),
+      );
+      await refreshing;
+      expect(names(catalog), ['Perso']);
+      // Un fichier local n'a pas d'adresse où chercher une nouvelle version.
+      await catalog.refreshIfOld();
+      expect(requests, 2);
+      final next = await newCatalog();
+      await next.restore();
+      expect(names(next), ['Perso']);
+    },
+  );
 
   test('range, ordonne et retire les favoris', () async {
     final catalog = await newCatalog();
