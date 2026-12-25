@@ -12,6 +12,7 @@ import '../services/system_volume.dart';
 import '../theme.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
+import '../widgets/volume_cone.dart';
 import 'quality_sheet.dart';
 
 /// Le lecteur sous ses trois formes : page, plein écran et mini-lecteur.
@@ -224,6 +225,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
     _hideVolume?.cancel();
     _hideVolume = Timer(const Duration(milliseconds: 700), () {
       setState(() => _volume = null);
+      _keepControls();
     });
   }
 
@@ -285,7 +287,8 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   fit: StackFit.expand,
                   children: [...previous, ?current],
                 ),
-                child: _showControls || failure != null
+                // Le cône du volume prend leur place pendant le glissé.
+                child: failure != null || _showControls && _volume == null
                     // Se servir d'un bouton garde les commandes affichées.
                     ? Listener(
                         key: const ValueKey('commandes'),
@@ -308,7 +311,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
               ),
             if (_volume case final volume? when !mini)
               IgnorePointer(
-                child: _VolumeLevel(volume: session.muted ? 0 : volume),
+                child: VolumeCone(volume: session.muted ? 0 : volume),
               ),
             if (!mini && session.canUpgrade)
               _UpgradeOffer(session: session)
@@ -460,46 +463,6 @@ class _VideoSurfaceState extends State<_VideoSurface> {
 
 /// Garde les commandes lisibles sur une image claire.
 const _shadow = [Shadow(blurRadius: 8, color: Colors.black)];
-
-/// Niveau du son, affiché pendant le glissé.
-class _VolumeLevel extends StatelessWidget {
-  const _VolumeLevel({required this.volume});
-
-  final double volume;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Container(
-      width: 200,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: ZColors.surface.withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 12,
-        children: [
-          Icon(volume == 0 ? Icons.volume_off : Icons.volume_up),
-          Expanded(
-            child: LinearProgressIndicator(
-              value: volume,
-              minHeight: 6,
-              borderRadius: BorderRadius.circular(3),
-            ),
-          ),
-          SizedBox(
-            width: 44,
-            child: Text(
-              '${(volume * 100).round()} %',
-              textAlign: TextAlign.end,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
 
 /// Qualité demandée et hauteur d'image réelle ; ouvre le sélecteur.
 class _QualityButton extends StatelessWidget {

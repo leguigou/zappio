@@ -70,6 +70,10 @@ ThemeData zappioTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(shape: pill),
     ),
+    // Sinon le fond des barres est citron, comme leur niveau.
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      linearTrackColor: ZColors.outline,
+    ),
     snackBarTheme: const SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: ZColors.surfaceHigh,

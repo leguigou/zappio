@@ -17,6 +17,7 @@ import 'package:zappio/services/guide_store.dart';
 import 'package:zappio/services/player_session.dart';
 import 'package:zappio/services/playlist_repository.dart';
 import 'package:zappio/services/updates.dart';
+import 'package:zappio/widgets/volume_cone.dart';
 
 import 'fake_vlc.dart';
 
@@ -405,16 +406,26 @@ void main() {
     await drag(-80);
     expect(volume, inExclusiveRange(0.6, 0.9));
     expect(find.text('${(volume * 100).round()} %'), findsOneWidget);
+    // À droite de la vidéo, à la place des commandes.
+    expect(tester.getCenter(find.byType(VolumeCone)).dy, lessThan(225));
+    expect(
+      tester.getCenter(find.text('${(volume * 100).round()} %')).dx,
+      greaterThan(300),
+    );
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining(' %'), findsNothing);
 
     await tap(tester, find.byTooltip('Couper le son'));
     await drag(300);
     expect(volume, 0);
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
     expect(find.byTooltip('Remettre le son'), findsOneWidget);
     // Monter le volume remet le son.
     await drag(-80);
     expect(volume, greaterThan(0));
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
     expect(find.byTooltip('Couper le son'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
     expect(vlc.opened, hasLength(1));
