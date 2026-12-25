@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
 import '../services/catalog.dart';
+import '../services/guide.dart';
 import '../services/player_session.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
@@ -16,9 +17,10 @@ enum _Tab { live, explore, favorites, recents }
 
 /// Ossature de l'application : onglets, navigation et lecteur par-dessus.
 class Shell extends StatefulWidget {
-  const Shell({super.key, required this.catalog});
+  const Shell({super.key, required this.catalog, required this.guide});
 
   final Catalog catalog;
+  final Guide guide;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -38,13 +40,23 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    _catalog.addListener(_startGuide);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) runLoading(context, _catalog.restore);
     });
   }
 
+  /// Inutile de télécharger le guide avant d'avoir des chaînes.
+  void _startGuide() {
+    if (_catalog.playlist == null) return;
+    _catalog.removeListener(_startGuide);
+    widget.guide.start();
+  }
+
   @override
   void dispose() {
+    _catalog.removeListener(_startGuide);
+    widget.guide.stop();
     _session.dispose();
     _searchFocus.dispose();
     super.dispose();

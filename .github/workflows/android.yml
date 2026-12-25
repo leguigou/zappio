@@ -109,7 +109,10 @@ jobs:
             echo "::error::L'APK doit contenir seulement arm64-v8a, trouvé : $abis"
             exit 1
           fi
-          unzip -Z1 "$apk" | grep -q 'libvlc.so'
+          unzip -Z1 "$apk" > out/contenu.txt
+          grep -q 'libvlc.so' out/contenu.txt
+          grep -q 'libsqlite3.*\.so' out/contenu.txt
+          rm out/contenu.txt
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs "$apk"
           echo "### $(basename "$apk") : $(du -h "$apk" | cut -f1), arm64-v8a" >> "$GITHUB_STEP_SUMMARY"

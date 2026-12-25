@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
+import '../services/guide.dart';
 import '../services/labels.dart';
 import '../theme.dart';
 import 'logo_image.dart';
+import 'programme_widgets.dart';
 
 /// Logo de la chaîne, ou son nom si le logo manque ou ne se charge pas.
 class ChannelLogo extends StatelessWidget {
@@ -43,17 +45,29 @@ class ChannelLogo extends StatelessWidget {
 
 /// Carte de la grille d'accueil.
 class ChannelCard extends StatelessWidget {
-  const ChannelCard({super.key, required this.channel, required this.onTap});
+  const ChannelCard({
+    super.key,
+    required this.channel,
+    required this.onTap,
+    this.showProgramme = false,
+  });
+
+  static const height = 116.0;
+
+  /// Hauteur avec la ligne de l'émission en cours.
+  static const heightWithProgramme = 136.0;
 
   final Channel channel;
   final VoidCallback onTap;
+  final bool showProgramme;
 
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(16);
+    final now = GuideScope.of(context).current(channel);
     return Semantics(
       button: true,
-      label: channel.name,
+      label: [channel.name, ?now?.title].join(', '),
       excludeSemantics: true,
       onTap: onTap,
       // Le nom sous la carte lance aussi la chaîne.
@@ -81,9 +95,21 @@ class ChannelCard extends StatelessWidget {
                   child: InkWell(
                     borderRadius: radius,
                     onTap: onTap,
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: ChannelLogo(channel: channel, width: 90),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: ChannelLogo(channel: channel, width: 90),
+                        ),
+                        if (now != null)
+                          Positioned(
+                            left: 12,
+                            right: 12,
+                            bottom: 6,
+                            child: ProgrammeProgress(programme: now),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -96,6 +122,14 @@ class ChannelCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
             ),
+            // Laissée vide sans programme, pour aligner les cartes voisines.
+            if (showProgramme)
+              Text(
+                now?.title ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, color: ZColors.muted),
+              ),
           ],
         ),
       ),
@@ -124,6 +158,7 @@ class ChannelRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final now = GuideScope.of(context).current(channel);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: Material(
@@ -166,11 +201,15 @@ class ChannelRow extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        channelDetails(channel),
+                        now?.title ?? channelDetails(channel),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: ZColors.muted),
                       ),
+                      if (now != null) ...[
+                        const SizedBox(height: 5),
+                        ProgrammeProgress(programme: now),
+                      ],
                     ],
                   ),
                 ),

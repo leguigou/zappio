@@ -9,7 +9,10 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zappio/app.dart';
+import 'package:zappio/models/channel.dart';
 import 'package:zappio/services/catalog.dart';
+import 'package:zappio/services/guide.dart';
+import 'package:zappio/services/guide_store.dart';
 import 'package:zappio/services/player_session.dart';
 import 'package:zappio/services/playlist_repository.dart';
 
@@ -31,6 +34,7 @@ void main() {
   VlcPlayerPlatform.instance = vlc;
 
   late Catalog catalog;
+  late Guide guide;
 
   setUp(() async {
     vlc.opened.clear();
@@ -44,6 +48,13 @@ void main() {
         );
     final directory = Directory.systemTemp.createTempSync('zappio');
     addTearDown(() => directory.deleteSync(recursive: true));
+    guide = Guide(
+      path: '${directory.path}/guide.db',
+      preferences: await SharedPreferences.getInstance(),
+      client: MockClient((_) async => http.Response('', 404)),
+      now: () => DateTime(2026, 12, 24, 20, 30),
+    );
+    addTearDown(guide.dispose);
     catalog = Catalog(
       PlaylistRepository(
         directory: directory,
@@ -75,12 +86,12 @@ void main() {
     await tester.runAsync(
       () => catalog.importUrl('https://example.invalid/list.m3u'),
     );
-    await tester.pumpWidget(ZappioApp(catalog: catalog));
+    await tester.pumpWidget(ZappioApp(catalog: catalog, guide: guide));
     await settle(tester);
   }
 
   testWidgets('premier import, filtre par pays, lecture', (tester) async {
-    await tester.pumpWidget(ZappioApp(catalog: catalog));
+    await tester.pumpWidget(ZappioApp(catalog: catalog, guide: guide));
     await settle(tester);
     await tap(tester, find.text('Importer une adresse'));
     await tester.tap(find.text('Importer'));
@@ -180,6 +191,46 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(PlayerSession.startTimeout);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('guide TV : accueil, page de lecture et suite', (tester) async {
+    final store = GuideStore(guide.path)
+      ..replaceWith(
+        '''
+<tv><channel id="Info"><display-name>Info TV</display-name></channel>
+<programme start="20261224200000" stop="20261224210000" channel="Info"><title>Le journal</title><desc>Les titres du soir</desc></programme>
+<programme start="20261224210000" stop="20261224220000" channel="Info"><title>Le débat</title></programme></tv>
+'''
+            .replaceAllMapped(RegExp(r'"(\d{8})(\d\d)0000"'), (m) {
+              // Heure locale de la machine de test, quelle qu'elle soit.
+              final utc = DateTime(2026, 12, 24, int.parse(m[2]!)).toUtc();
+              final text = utc.toIso8601String().replaceAll(
+                RegExp('[^0-9]'),
+                '',
+              );
+              return '"${text.substring(0, 14)}"';
+            }),
+      );
+    store.close();
+    await start(tester);
+    expect(find.text('En ce moment'), findsOneWidget);
+    expect(find.text('Le journal'), findsOneWidget);
+
+    await tap(tester, find.text('Le journal'));
+    expect(find.text('20:00 – 21:00'), findsOneWidget);
+    await tap(tester, find.text('À 21:00 : Le débat'));
+    expect(find.text('Les titres du soir'), findsOneWidget);
+    expect(find.text('Le débat'), findsOneWidget);
+  });
+
+  testWidgets('choisir la qualité depuis le lecteur', (tester) async {
+    await start(tester);
+    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Info TV').last);
+    await tap(tester, find.byTooltip('Qualité'));
+    await tap(tester, find.text('Basse'));
+    expect(catalog.quality, StreamQuality.low);
+    expect(vlc.opened.last.options, contains(':adaptive-logic=lowest'));
   });
 
   testWidgets('créer un groupe et y ranger un favori', (tester) async {

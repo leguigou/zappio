@@ -1,0 +1,174 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zappio/models/channel.dart';
+import 'package:zappio/services/guide.dart';
+import 'package:zappio/services/guide_store.dart';
+import 'package:zappio/services/playlist_repository.dart';
+import 'package:zappio/services/xmltv_parser.dart';
+
+const _xmltv = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE tv SYSTEM "xmltv.dtd">
+<tv>
+  <channel id="France3.fr"><display-name>France 3</display-name></channel>
+  <channel id="Arte.fr"><display-name>Arte</display-name></channel>
+  <channel id="TF1SeriesFilms.fr">
+    <display-name>TF1 Séries-Films</display-name><icon src="x"/>
+  </channel>
+  <programme start="20261224200000 +0100" stop="20261224210000 +0100" channel="France3.fr">
+    <title lang="fr">Journal &amp; météo</title>
+    <title lang="en">News</title>
+    <desc><![CDATA[Toute l'actu]]></desc>
+    <credits><actor>Personne</actor></credits>
+  </programme>
+  <programme start="20261224210000 +0100" stop="20261224230000 +0100" channel="France3.fr">
+    <title>Film</title><sub-title>Partie 1</sub-title><category>Cinéma</category>
+  </programme>
+  <programme start="20261224190000 +0000" stop="20261224210000 +0000" channel="Arte.fr">
+    <title>Concert</title>
+  </programme>
+  <programme start="20261224190000 +0000" stop="20261224210000 +0000" channel="TF1SeriesFilms.fr">
+    <title>Série</title>
+  </programme>
+  <programme start="20261224190000 +0000" stop="faux" channel="Arte.fr"><title>Sans fin</title></programme>
+  <programme start="20261224190000 +0000" stop="20261224210000 +0000" channel="Arte.fr"><title/></programme>
+</tv>
+''';
+
+Channel _channel(String name, [String id = '']) => Channel(
+  name: name,
+  tvgId: id,
+  sources: [
+    StreamSource(name: name, url: Uri.parse('https://a.invalid/$name')),
+  ],
+);
+
+void main() {
+  test('dates XMLTV', () {
+    final expected = DateTime.utc(2026, 12, 24, 19, 50);
+    expect(parseXmltvDate('20261224205000 +0100'), expected);
+    expect(parseXmltvDate('20261224142000 -0530'), expected);
+    expect(parseXmltvDate('202612241950'), expected);
+    expect(parseXmltvDate('demain'), isNull);
+    expect(parseXmltvDate(null), isNull);
+  });
+
+  group('guide', () {
+    late Directory directory;
+    late http.Response Function() answer;
+    late DateTime now;
+    late Guide guide;
+    var downloads = 0;
+
+    Future<Guide> newGuide() async => Guide(
+      path: '${directory.path}/guide.db',
+      preferences: await SharedPreferences.getInstance(),
+      client: MockClient((_) async {
+        downloads++;
+        return answer();
+      }),
+      now: () => now,
+    );
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      directory = Directory.systemTemp.createTempSync('zappio');
+      downloads = 0;
+      now = DateTime.utc(2026, 12, 24, 19, 30);
+      answer = () => http.Response.bytes(gzip.encode(utf8.encode(_xmltv)), 200);
+      guide = await newGuide();
+    });
+
+    tearDown(() {
+      guide.dispose();
+      directory.deleteSync(recursive: true);
+    });
+
+    test('émission en cours et suivantes', () async {
+      guide.start();
+      await guide.refresh();
+      final france3 = _channel('France 3', 'France3.fr@National');
+      final current = guide.current(france3)!;
+      expect(current.title, 'Journal & météo');
+      expect(current.description, "Toute l'actu");
+      expect(current.progressAt(now), 0.5);
+      final [_, film] = guide.upcoming(france3);
+      expect(
+        (film.title, film.subtitle, film.category),
+        ('Film', 'Partie 1', 'Cinéma'),
+      );
+    });
+
+    test('reconnaît la chaîne sans confondre régions ni pays', () async {
+      guide.start();
+      await guide.refresh();
+      String? title(String name, [String id = '']) =>
+          guide.current(_channel(name, id))?.title;
+      expect(title('TF1 Series Films', 'x.fr@SD'), 'Série');
+      expect(title('FR | TF1 SERIES FILMS'), 'Série');
+      expect(title('arte (France)', 'arte.fr@SD'), 'Concert');
+      expect(title('Arte (Germany)', 'arte.de@SD'), isNull);
+      expect(title('France 3 Lorraine', 'France3.fr@Lorraine'), isNull);
+      expect(title('FR3', 'france3.fr'), 'Journal & météo');
+      expect(title('Inconnue'), isNull);
+    });
+
+    test('liste les chaînes connues dans l’ordre du guide', () async {
+      guide.start();
+      await guide.refresh();
+      final channels = [
+        _channel('Arte'),
+        _channel('Autre'),
+        _channel('France 3'),
+      ];
+      expect(guide.covered(channels).map((c) => c.name), ['France 3', 'Arte']);
+    });
+
+    test('garde le guide au redémarrage, sans le retélécharger', () async {
+      guide.start();
+      await guide.refresh();
+      expect(downloads, 1);
+      guide.dispose();
+      guide = await newGuide();
+      guide.start();
+      expect(guide.current(_channel('Arte'))?.title, 'Concert');
+      expect(downloads, 1);
+
+      guide.dispose();
+      now = now.add(const Duration(days: 1));
+      guide = await newGuide();
+      guide.start();
+      await guide.refresh();
+      expect(downloads, 2);
+    });
+
+    test('un téléchargement raté garde l’ancien guide', () async {
+      guide.start();
+      await guide.refresh();
+      for (final bad in [
+        http.Response('', 500),
+        http.Response('<html>panne', 200),
+        http.Response('<tv></tv>', 200),
+      ]) {
+        answer = () => bad;
+        await expectLater(guide.refresh(), throwsA(isA<PlaylistException>()));
+      }
+      expect(guide.current(_channel('Arte'))?.title, 'Concert');
+    });
+  });
+
+  test('une base illisible est refaite', () {
+    final directory = Directory.systemTemp.createTempSync('zappio');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final path = '${directory.path}/guide.db';
+    File(path).writeAsStringSync('ceci n’est pas une base' * 100);
+    final store = GuideStore(path);
+    addTearDown(store.close);
+    expect(store.replaceWith(_xmltv), 4);
+  });
+}

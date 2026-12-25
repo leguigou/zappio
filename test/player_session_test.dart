@@ -145,7 +145,7 @@ void main() {
     await freeze(tester, 6);
     await started(tester);
     expect(lastOpened(), '720');
-    expect(session.notice, isNotNull);
+    expect(session.notice, 'Connexion lente : qualité moyenne');
 
     // La connexion est en cause : la chaîne suivante démarre plus bas aussi.
     session.open(_other);

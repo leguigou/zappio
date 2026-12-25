@@ -1,0 +1,147 @@
+import 'dart:io';
+
+import 'package:sqlite3/sqlite3.dart';
+
+import '../models/programme.dart';
+import 'xmltv_parser.dart';
+
+/// Le guide TV dans une base SQLite. Ce n'est qu'une copie du guide en ligne :
+/// en cas de base illisible ou ancienne, on la refait.
+class GuideStore {
+  GuideStore(this.path) : _db = _open(path);
+
+  static const _version = 1;
+
+  final String path;
+  final Database _db;
+
+  late final _airing = _db.prepare(
+    'SELECT * FROM programme WHERE start <= ?1 AND stop > ?1 ORDER BY start',
+  );
+  late final _following = _db.prepare(
+    'SELECT * FROM programme WHERE channel = ? AND stop > ? '
+    'ORDER BY start LIMIT ?',
+  );
+
+  static Database _open(String path) {
+    try {
+      return _connect(path);
+    } on SqliteException {
+      for (final suffix in const ['', '-wal', '-shm']) {
+        final file = File('$path$suffix');
+        if (file.existsSync()) file.deleteSync();
+      }
+      return _connect(path);
+    }
+  }
+
+  static Database _connect(String path) {
+    final db = sqlite3.open(path);
+    try {
+      // WAL : on peut lire l'ancien guide pendant l'écriture du nouveau.
+      db.execute('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+      if (db.userVersion != _version) {
+        db.execute('''
+          DROP TABLE IF EXISTS channel;
+          DROP TABLE IF EXISTS programme;
+          CREATE TABLE channel (
+            position INTEGER PRIMARY KEY,
+            id TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL
+          );
+          CREATE TABLE programme (
+            channel TEXT NOT NULL,
+            start INTEGER NOT NULL,
+            stop INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            subtitle TEXT,
+            description TEXT,
+            category TEXT,
+            PRIMARY KEY (channel, start)
+          ) WITHOUT ROWID;
+          CREATE INDEX programme_time ON programme (stop, start);
+        ''');
+        db.userVersion = _version;
+      }
+      return db;
+    } on SqliteException {
+      db.close();
+      rethrow;
+    }
+  }
+
+  /// Remplace tout le guide, et renvoie le nombre d'émissions. En cas
+  /// d'erreur, ou si [xmltv] n'en contient aucune, l'ancien guide est gardé.
+  int replaceWith(String xmltv) {
+    var count = 0;
+    _db.execute('BEGIN IMMEDIATE; DELETE FROM channel; DELETE FROM programme;');
+    try {
+      final channel = _db.prepare(
+        'INSERT OR IGNORE INTO channel (id, name) VALUES (?, ?)',
+      );
+      final programme = _db.prepare(
+        'INSERT OR REPLACE INTO programme VALUES (?, ?, ?, ?, ?, ?, ?)',
+      );
+      parseXmltv(
+        xmltv,
+        onChannel: (id, name) => channel.execute([id, name]),
+        onProgramme: (id, p) {
+          count++;
+          programme.execute([
+            id,
+            _seconds(p.start),
+            _seconds(p.stop),
+            p.title,
+            p.subtitle,
+            p.description,
+            p.category,
+          ]);
+        },
+      );
+      channel.close();
+      programme.close();
+      _db.execute(count == 0 ? 'ROLLBACK' : 'COMMIT');
+      return count;
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// Nom de chaque chaîne par identifiant, dans l'ordre du guide.
+  Map<String, String> channels() => {
+    for (final row in _db.select(
+      'SELECT id, name FROM channel ORDER BY position',
+    ))
+      row['id'] as String: row['name'] as String,
+  };
+
+  /// L'émission en cours sur chaque chaîne.
+  Map<String, Programme> airing(DateTime now) => {
+    for (final row in _airing.select([_seconds(now)]))
+      row['channel'] as String: _programme(row),
+  };
+
+  /// L'émission en cours puis les suivantes.
+  List<Programme> from(String channelId, DateTime now, {required int limit}) =>
+      [
+        for (final row in _following.select([channelId, _seconds(now), limit]))
+          _programme(row),
+      ];
+
+  void close() => _db.close();
+
+  static int _seconds(DateTime time) => time.millisecondsSinceEpoch ~/ 1000;
+
+  static DateTime _time(Object? seconds) =>
+      DateTime.fromMillisecondsSinceEpoch((seconds! as int) * 1000);
+
+  static Programme _programme(Row row) => Programme(
+    title: row['title'] as String,
+    start: _time(row['start']),
+    stop: _time(row['stop']),
+    subtitle: row['subtitle'] as String?,
+    description: row['description'] as String?,
+    category: row['category'] as String?,
+  );
+}

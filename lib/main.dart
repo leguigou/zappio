@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'services/catalog.dart';
+import 'services/guide.dart';
 import 'services/playlist_repository.dart';
 
 Future<void> main() async {
@@ -15,11 +16,17 @@ Future<void> main() async {
       'Figtree',
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
-  final catalog = Catalog(
-    PlaylistRepository(
-      directory: await getApplicationSupportDirectory(),
-      preferences: await SharedPreferences.getInstance(),
+  final directory = await getApplicationSupportDirectory();
+  final preferences = await SharedPreferences.getInstance();
+  runApp(
+    ZappioApp(
+      catalog: Catalog(
+        PlaylistRepository(directory: directory, preferences: preferences),
+      ),
+      guide: Guide(
+        path: '${directory.path}/guide.db',
+        preferences: preferences,
+      ),
     ),
   );
-  runApp(ZappioApp(catalog: catalog));
 }

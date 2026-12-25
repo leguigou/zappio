@@ -2,12 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
 import '../services/catalog.dart';
+import '../services/guide.dart';
+import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 import 'group_editor.dart';
 import 'playlist_actions.dart';
 
-/// Accueil : les favoris en grille, filtrables par groupe.
+/// Accueil : les favoris en grille, filtrables par groupe, puis ce qui passe
+/// en ce moment sur les autres chaînes.
 class LiveTab extends StatefulWidget {
   const LiveTab({
     super.key,
@@ -40,6 +43,15 @@ class _LiveTabState extends State<LiveTab> {
     // Le groupe affiché a pu être supprimé entre-temps.
     final group = catalog.groups.contains(_group) ? _group : null;
     final channels = catalog.favorites(group: group);
+    final guide = GuideScope.of(context);
+    final airing = group != null
+        ? const <Channel>[]
+        : [
+            for (final channel in guide.covered(catalog.playlist!.channels))
+              if (!catalog.isFavorite(channel) &&
+                  guide.current(channel) != null)
+                channel,
+          ];
     return Stack(
       children: [
         const BrandGlow(),
@@ -95,28 +107,74 @@ class _LiveTabState extends State<LiveTab> {
               ),
               const SizedBox(height: 16),
               Expanded(
-                child: channels.isEmpty
+                child: channels.isEmpty && airing.isEmpty
                     ? _buildEmpty(group)
-                    : GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                        gridDelegate:
-                            const SliverGridDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: 150,
-                              mainAxisExtent: 116,
-                              mainAxisSpacing: 14,
-                              crossAxisSpacing: 12,
+                    : CustomScrollView(
+                        slivers: [
+                          if (channels.isEmpty)
+                            const SliverPadding(
+                              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                              sliver: SliverToBoxAdapter(
+                                child: Text(
+                                  'Ajoutez vos chaînes préférées avec le '
+                                  'cœur : elles s’afficheront ici.',
+                                  style: TextStyle(color: ZColors.muted),
+                                ),
+                              ),
+                            )
+                          else
+                            _buildGrid(channels, guide),
+                          if (airing.isNotEmpty) ...[
+                            const SliverToBoxAdapter(
+                              child: TabTitle('En ce moment'),
                             ),
-                        itemCount: channels.length,
-                        itemBuilder: (_, index) => ChannelCard(
-                          channel: channels[index],
-                          onTap: () => widget.onPlay(channels[index]),
-                        ),
+                            SliverFixedExtentList.builder(
+                              itemExtent: ChannelRow.height,
+                              itemCount: airing.length,
+                              itemBuilder: (_, index) => ChannelRow(
+                                channel: airing[index],
+                                onTap: () => widget.onPlay(airing[index]),
+                                trailing: FavoriteButton(
+                                  isFavorite: false,
+                                  onPressed: () =>
+                                      catalog.toggleFavorite(airing[index]),
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SliverPadding(
+                            padding: EdgeInsets.only(bottom: 20),
+                          ),
+                        ],
                       ),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildGrid(List<Channel> channels, Guide guide) {
+    final showProgramme = channels.any((c) => guide.current(c) != null);
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+      sliver: SliverGrid.builder(
+        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 150,
+          mainAxisExtent: showProgramme
+              ? ChannelCard.heightWithProgramme
+              : ChannelCard.height,
+          mainAxisSpacing: 14,
+          crossAxisSpacing: 12,
+        ),
+        itemCount: channels.length,
+        itemBuilder: (_, index) => ChannelCard(
+          channel: channels[index],
+          showProgramme: showProgramme,
+          onTap: () => widget.onPlay(channels[index]),
+        ),
+      ),
     );
   }
 

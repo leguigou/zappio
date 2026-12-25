@@ -7,6 +7,7 @@ import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../models/channel.dart';
+import 'labels.dart';
 
 enum PlayerMode { mini, expanded, fullscreen }
 
@@ -351,7 +352,7 @@ class PlayerSession extends ChangeNotifier {
     if (next == null) return;
     _ceiling = next;
     _restart();
-    _setNotice('Connexion lente : qualité réduite');
+    _setNotice('Connexion lente : qualité ${qualityLabel(next).toLowerCase()}');
     notifyListeners();
   }
 

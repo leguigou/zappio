@@ -2,6 +2,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/catalog.dart';
+import '../services/guide.dart';
+import '../services/labels.dart';
 import '../services/playlist_repository.dart';
 import '../theme.dart';
 
@@ -50,8 +52,11 @@ Future<void> importFromFile(BuildContext context, Catalog catalog) =>
 /// Réglages de la playlist, ouverts par la roue dentée.
 Future<void> showPlaylistSettings(BuildContext context, Catalog catalog) {
   final playlist = catalog.playlist;
+  final guide = GuideScope.of(context);
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
     builder: (sheet) {
       Widget action(IconData icon, String label, VoidCallback run) => ListTile(
@@ -63,7 +68,8 @@ Future<void> showPlaylistSettings(BuildContext context, Catalog catalog) {
           run();
         },
       );
-      return SafeArea(
+      return SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -93,6 +99,21 @@ Future<void> showPlaylistSettings(BuildContext context, Catalog catalog) {
               Icons.folder_open,
               'Importer un fichier',
               () => importFromFile(context, catalog),
+            ),
+            ListTile(
+              title: const Text(
+                'Guide TV',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                '${Guide.sourceName} · ${guideStatus(guide.updatedAt)}',
+                style: const TextStyle(color: ZColors.muted),
+              ),
+            ),
+            action(
+              Icons.refresh,
+              'Actualiser le guide TV',
+              () => runLoading(context, guide.refresh),
             ),
             action(
               Icons.info_outline,

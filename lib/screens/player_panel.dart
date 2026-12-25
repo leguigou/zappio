@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
 import '../services/catalog.dart';
+import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/player_session.dart';
 import '../theme.dart';
 import '../widgets/channel_widgets.dart';
+import '../widgets/programme_widgets.dart';
 import 'quality_sheet.dart';
 
 /// Le lecteur sous ses trois formes : page, plein écran et mini-lecteur.
@@ -164,6 +166,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
   }
 
   List<Widget> _controls() {
+    final live = session.started && session.failure == null;
     final fullscreen = session.mode == PlayerMode.fullscreen;
     return [
       Align(
@@ -198,19 +201,18 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                       )
                     : const SizedBox(),
               ),
-              if (session.started && session.failure == null)
-                const _LiveBadge(),
+              if (live) const _LiveBadge(),
             ],
           ),
         ),
       ),
-      if (session.started && session.failure == null)
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-            child: Row(
-              children: [
+      Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+          child: Row(
+            children: [
+              if (live) ...[
                 _PlayButton(session: session, size: 32),
                 IconButton(
                   tooltip: session.muted ? 'Remettre le son' : 'Couper le son',
@@ -222,26 +224,27 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   color: Colors.white,
                   onPressed: session.toggleMute,
                 ),
-                const Spacer(),
-                _QualityButton(session: session),
-                IconButton(
-                  tooltip: fullscreen
-                      ? 'Quitter le plein écran'
-                      : 'Plein écran',
-                  icon: Icon(
-                    fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-                    shadows: _shadow,
-                  ),
-                  iconSize: 32,
-                  color: Colors.white,
-                  onPressed: () => session.setMode(
-                    fullscreen ? PlayerMode.expanded : PlayerMode.fullscreen,
-                  ),
-                ),
               ],
-            ),
+              const Spacer(),
+              // Aussi pendant l'attente ou en panne : c'est là qu'on veut
+              // essayer une autre qualité.
+              _QualityButton(session: session),
+              IconButton(
+                tooltip: fullscreen ? 'Quitter le plein écran' : 'Plein écran',
+                icon: Icon(
+                  fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                  shadows: _shadow,
+                ),
+                iconSize: 32,
+                color: Colors.white,
+                onPressed: () => session.setMode(
+                  fullscreen ? PlayerMode.expanded : PlayerMode.fullscreen,
+                ),
+              ),
+            ],
           ),
         ),
+      ),
     ];
   }
 
@@ -433,11 +436,27 @@ class _MiniBar extends StatelessWidget {
             const SizedBox(width: 10),
           ],
           Expanded(
-            child: Text(
-              channel.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  channel.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (GuideScope.of(context).current(channel) case final now?)
+                  Text(
+                    now.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: ZColors.muted),
+                  ),
+              ],
             ),
           ),
           _PlayButton(session: session, size: 30),
@@ -524,6 +543,7 @@ class _DetailsState extends State<_Details> {
             ],
           ),
         ),
+        ProgrammeSummary(channel: channel),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
           child: Row(

@@ -2,6 +2,7 @@
 library;
 
 import '../models/channel.dart';
+import '../models/programme.dart';
 
 String categoryLabel(String category) => _categories[category] ?? category;
 
@@ -35,6 +36,22 @@ String channelDetails(Channel channel) {
     ...best.notes.map(noteLabel),
   ].join(' · ');
 }
+
+/// « 20:50 », à l'heure du téléphone.
+String clock(DateTime time) {
+  final local = time.toLocal();
+  return '${local.hour.toString().padLeft(2, '0')}:'
+      '${local.minute.toString().padLeft(2, '0')}';
+}
+
+String guideStatus(DateTime? updated) {
+  if (updated == null) return 'pas encore téléchargé';
+  final date = updated.toLocal();
+  return 'mis à jour le ${date.day}/${date.month} à ${clock(date)}';
+}
+
+String timeRange(Programme programme) =>
+    '${clock(programme.start)} – ${clock(programme.stop)}';
 
 String qualityLabel(StreamQuality quality) => switch (quality) {
   StreamQuality.auto => 'Automatique',
