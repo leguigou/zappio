@@ -13,8 +13,14 @@ class FakeVlc extends VlcPlayerPlatform {
   final _events = <int, StreamController<VlcMediaEvent>>{};
   int _nextId = 0;
 
-  void emit(VlcMediaEventType type, {bool? isPlaying}) => _events.values.last
-      .add(VlcMediaEvent(mediaEventType: type, isPlaying: isPlaying));
+  void emit(VlcMediaEventType type, {bool? isPlaying, Duration? position}) =>
+      _events.values.last.add(
+        VlcMediaEvent(
+          mediaEventType: type,
+          isPlaying: isPlaying,
+          position: position,
+        ),
+      );
 
   @override
   Future<void> init() async {}

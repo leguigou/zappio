@@ -1,29 +1,25 @@
 import 'package:flutter/foundation.dart';
 
-/// Une chaîne issue d'une playlist M3U.
+/// Un flux d'une chaîne. Une même chaîne peut en avoir plusieurs, de qualité
+/// ou de compression différentes.
 @immutable
-class Channel {
-  const Channel({
+class StreamSource {
+  const StreamSource({
     required this.name,
     required this.url,
-    this.tvgId = '',
-    this.logo,
-    this.categories = const [],
-    this.quality,
+    this.height,
     this.notes = const [],
     this.userAgent,
     this.referrer,
   });
 
-  /// Nom sans la qualité ni les mentions (« France 24 », pas « France 24 (1080p) »).
+  /// Nom d'origine dans la playlist, par exemple « M6 HD ».
   final String name;
   final Uri url;
-  final String tvgId;
-  final Uri? logo;
-  final List<String> categories;
 
-  /// Par exemple « 1080p ».
-  final String? quality;
+  /// Hauteur d'image annoncée, par exemple 1080. Absente si la playlist ne
+  /// donne aucune indication.
+  final int? height;
 
   /// Mentions entre crochets, par exemple « Geo-blocked » ou « Not 24/7 ».
   final List<String> notes;
@@ -32,9 +28,37 @@ class Channel {
   final String? userAgent;
   final String? referrer;
 
+  /// Hauteur supposée quand elle n'est pas annoncée : entre SD et HD.
+  int get rank => height ?? 540;
+}
+
+/// Une chaîne de la playlist, avec toutes ses versions.
+@immutable
+class Channel {
+  const Channel({
+    required this.name,
+    required this.sources,
+    this.tvgId = '',
+    this.logo,
+    this.categories = const [],
+    this.aliases = const [],
+  });
+
+  final String name;
+
+  /// Jamais vide, la meilleure version en premier.
+  final List<StreamSource> sources;
+  final String tvgId;
+  final Uri? logo;
+  final List<String> categories;
+
+  /// Clés des autres versions regroupées ici. Un favori enregistré avant le
+  /// regroupement, ou sous une autre version, est ainsi retrouvé.
+  final List<String> aliases;
+
   /// Clé des favoris. L'URL d'une chaîne change souvent, son identifiant non :
   /// on ne se rabat sur l'URL que faute d'identifiant.
-  String get key => tvgId.isEmpty ? url.toString() : tvgId;
+  String get key => tvgId.isEmpty ? sources.first.url.toString() : tvgId;
 
   /// Code pays ISO en minuscules. iptv-org l'encode dans l'identifiant :
   /// « 6ter.fr@SD » donne « fr ».
@@ -42,4 +66,35 @@ class Channel {
       _countryPattern.firstMatch(tvgId)?.group(1)!.toLowerCase();
 
   static final _countryPattern = RegExp(r'\.([A-Za-z]{2})(?:@.*)?$');
+}
+
+/// Choix de qualité, valable pour toutes les chaînes.
+enum StreamQuality {
+  auto,
+  high,
+  medium,
+  low;
+
+  /// Hauteur d'image maximale de la qualité moyenne.
+  static const mediumHeight = 720;
+
+  /// La version qui convient le mieux parmi [sources], triées de la meilleure
+  /// à la moins bonne.
+  StreamSource pick(List<StreamSource> sources) => switch (this) {
+    auto || high => sources.first,
+    medium => sources.firstWhere(
+      (s) => s.rank <= mediumHeight,
+      orElse: () => sources.last,
+    ),
+    low => sources.last,
+  };
+
+  /// Beaucoup de flux contiennent eux-mêmes plusieurs qualités, entre
+  /// lesquelles VLC choisit selon le débit. Ces options encadrent son choix.
+  List<String> get vlcOptions => switch (this) {
+    auto => const [],
+    high => const [':adaptive-logic=highest'],
+    medium => const [':adaptive-maxheight=$mediumHeight'],
+    low => const [':adaptive-logic=lowest'],
+  };
 }

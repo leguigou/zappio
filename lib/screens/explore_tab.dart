@@ -163,7 +163,7 @@ class _ExploreTabState extends State<ExploreTab> {
                       final channel = channels[index];
                       return ChannelRow(
                         channel: channel,
-                        active: channel.url == widget.current?.url,
+                        active: channel.key == widget.current?.key,
                         onTap: () => widget.onPlay(channel),
                         trailing: FavoriteButton(
                           isFavorite: _catalog.isFavorite(channel),

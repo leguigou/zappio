@@ -22,16 +22,26 @@ String noteLabel(String note) => switch (note) {
   _ => note,
 };
 
-/// Résumé d'une chaîne : « 🇫🇷 · 720p · Infos ».
+/// Résumé d'une chaîne : « 🇫🇷 · 1080p · 2 versions · Infos ».
 String channelDetails(Channel channel) {
   final country = channel.country;
+  final best = channel.sources.first;
+  final versions = channel.sources.length;
   return [
     if (country != null) countryFlag(country),
-    ?channel.quality,
+    if (best.height != null) '${best.height}p',
+    if (versions > 1) '$versions versions',
     ...channel.categories.map(categoryLabel),
-    ...channel.notes.map(noteLabel),
+    ...best.notes.map(noteLabel),
   ].join(' · ');
 }
+
+String qualityLabel(StreamQuality quality) => switch (quality) {
+  StreamQuality.auto => 'Automatique',
+  StreamQuality.high => 'Haute',
+  StreamQuality.medium => 'Moyenne',
+  StreamQuality.low => 'Basse',
+};
 
 /// Minuscules sans accents, pour la recherche et le tri.
 String normalize(String text) => text.toLowerCase().replaceAllMapped(

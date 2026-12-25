@@ -70,9 +70,20 @@ class Catalog extends ChangeNotifier {
       _playlist = playlist;
       _byKey = {};
       for (final channel in playlist.channels) {
-        _byKey.putIfAbsent(channel.key, () => channel);
+        for (final key in [channel.key, ...channel.aliases]) {
+          _byKey.putIfAbsent(key, () => channel);
+        }
       }
-      _searchable = [for (final c in playlist.channels) (c, normalize(c.name))];
+      _adoptGroupedKeys(_favorites);
+      _adoptGroupedKeys(_recents);
+      for (final MapEntry(:key, :value) in _groups.entries) {
+        _groups[key] = value.map(_groupedKey).toSet();
+      }
+      _searchable = [
+        for (final c in playlist.channels)
+          // Les noms d'origine aussi : « M6 HD » doit trouver « M6 ».
+          (c, normalize({c.name, ...c.sources.map((s) => s.name)}.join(' '))),
+      ];
       _categories = _facets(
         playlist.channels.expand((c) => c.categories),
         categoryLabel,
@@ -92,6 +103,17 @@ class Catalog extends ChangeNotifier {
     }
   }
 
+  /// Un favori enregistré sous une version (« M6 HD ») désigne désormais la
+  /// chaîne qui réunit toutes les versions.
+  String _groupedKey(String key) => _byKey[key]?.key ?? key;
+
+  void _adoptGroupedKeys(List<String> keys) {
+    final grouped = keys.map(_groupedKey).toSet();
+    keys
+      ..clear()
+      ..addAll(grouped);
+  }
+
   static List<Facet> _facets(
     Iterable<String> values,
     String Function(String) label,
@@ -105,6 +127,10 @@ class Catalog extends ChangeNotifier {
         (value: key, label: label(key), count: value),
     ]..sort((a, b) => normalize(a.label).compareTo(normalize(b.label)));
   }
+
+  StreamQuality get quality => _repository.quality;
+  Future<void> saveQuality(StreamQuality quality) =>
+      _repository.saveQuality(quality);
 
   void search(String query) => _filter(() => _query = query);
   void selectCategory(String? value) => _filter(() => _category = value);

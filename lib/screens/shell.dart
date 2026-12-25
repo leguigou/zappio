@@ -25,7 +25,11 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  late final _session = PlayerSession(onOpened: widget.catalog.addRecent);
+  late final _session = PlayerSession(
+    onOpened: _catalog.addRecent,
+    quality: _catalog.quality,
+    onQualityChanged: _catalog.saveQuality,
+  );
   final _searchFocus = FocusNode();
   _Tab _tab = _Tab.live;
 

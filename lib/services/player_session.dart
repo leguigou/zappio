@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -9,46 +10,121 @@ import '../models/channel.dart';
 
 enum PlayerMode { mini, expanded, fullscreen }
 
-/// Options libVLC propres à une chaîne. Le préfixe `:` les applique au média,
+/// Options libVLC propres à un flux. Le préfixe `:` les applique au média,
 /// comme VLC le fait lui-même pour les lignes `#EXTVLCOPT`.
-List<String> vlcOptionsFor(Channel channel) => [
+List<String> vlcOptionsFor(StreamSource source, StreamQuality quality) => [
   '--network-caching=2000',
-  if (channel.userAgent != null) ':http-user-agent=${channel.userAgent}',
-  if (channel.referrer != null) ':http-referrer=${channel.referrer}',
+  if (source.userAgent != null) ':http-user-agent=${source.userAgent}',
+  if (source.referrer != null) ':http-referrer=${source.referrer}',
+  ...quality.vlcOptions,
 ];
 
 /// La lecture en cours, partagée entre la page de lecture et le mini-lecteur.
+///
+/// En qualité automatique, on part de la meilleure version. Si l'image se fige
+/// trop souvent, on descend d'un cran ; après une période stable, on propose
+/// de remonter, sans l'imposer puisque changer de version coupe l'image.
 class PlayerSession extends ChangeNotifier {
-  PlayerSession({required this.onOpened});
+  PlayerSession({
+    required this.onOpened,
+    this._quality = StreamQuality.auto,
+    this.onQualityChanged,
+  });
 
   /// Appelé à chaque nouvelle chaîne lancée.
   final void Function(Channel channel) onOpened;
+  final void Function(StreamQuality quality)? onQualityChanged;
 
   /// Au-delà, on considère que la chaîne ne démarrera pas : beaucoup de
   /// flux morts ne renvoient aucune erreur.
   static const startTimeout = Duration(seconds: 25);
 
+  /// Délai plus court quand une autre version peut prendre le relais.
+  static const switchTimeout = Duration(seconds: 12);
+
+  /// Une image immobile aussi longtemps est une coupure.
+  static const _stallSeconds = 2;
+
+  /// Coupures qui font baisser la qualité : une longue, ou plusieurs
+  /// rapprochées.
+  static const _longStallSeconds = 8;
+  static const _maxStalls = 3;
+  static const _stallWindowSeconds = 60;
+
+  /// Sans image depuis ce délai, la version est abandonnée.
+  static const _deadSeconds = 25;
+
+  /// Lecture stable avant de proposer mieux. Double à chaque essai, pour ne
+  /// pas insister sur une connexion trop faible.
+  static const _firstUpgradeSeconds = 60;
+  static const _maxUpgradeSeconds = 600;
+
   Channel? _channel;
+  StreamSource? _source;
   VlcPlayerController? _controller;
   PlayerMode _mode = PlayerMode.mini;
-  Timer? _startTimer;
   bool _started = false;
   bool _muted = false;
   String? _failure;
+  String? _notice;
   Object? _lastShown;
+  Timer? _startTimer;
+  Timer? _noticeTimer;
+  Timer? _ticker;
+
+  StreamQuality _quality;
+
+  /// Limite que l'automatisme s'impose. Conservée d'une chaîne à l'autre :
+  /// c'est la connexion qui est en cause, pas la chaîne.
+  StreamQuality _ceiling = StreamQuality.auto;
+
+  /// Version choisie à la main, pour cette chaîne seulement.
+  StreamSource? _pinned;
+
+  /// Versions qui n'ont pas fonctionné depuis l'ouverture de la chaîne.
+  final _broken = <StreamSource>{};
+
+  Duration _lastPosition = Duration.zero;
+  bool _progressed = false;
+  int _seconds = 0;
+  int _still = 0;
+  int _stable = 0;
+  final _stalls = <int>[];
+  int _upgradeAfter = _firstUpgradeSeconds;
+  bool _canUpgrade = false;
 
   Channel? get channel => _channel;
+
+  /// Version en cours de lecture.
+  StreamSource? get source => _source;
   VlcPlayerController? get controller => _controller;
   PlayerMode get mode => _mode;
   bool get muted => _muted;
   bool get started => _started;
 
+  /// Qualité demandée par l'utilisateur.
+  StreamQuality get quality => _quality;
+
+  /// Une version a été choisie à la main dans la liste.
+  bool get isPinned => _pinned != null;
+
+  /// La connexion est redevenue stable : on peut proposer mieux.
+  bool get canUpgrade => _canUpgrade;
+
+  /// Message bref à afficher sur la vidéo.
+  String? get notice => _notice;
+
   /// Message à afficher quand la lecture a échoué.
   String? get failure => _failure;
   bool get isPlaying => _controller?.value.isPlaying ?? false;
-  bool get isWaiting =>
-      _failure == null &&
-      (!_started || (_controller?.value.isBuffering ?? false));
+  bool get isWaiting => _failure == null && (!_started || _isStalled);
+  bool get _isStalled => _still >= _stallSeconds;
+
+  /// Hauteur d'image réelle, ou annoncée tant qu'elle n'est pas connue.
+  int? get height {
+    final actual = _controller?.value.size.height.round() ?? 0;
+    return actual > 0 ? actual : _source?.height;
+  }
 
   double get aspectRatio {
     final size = _controller?.value.size ?? Size.zero;
@@ -58,10 +134,11 @@ class PlayerSession extends ChangeNotifier {
   }
 
   void open(Channel channel) {
-    if (channel.url != _channel?.url || _failure != null) {
-      _release();
+    if (channel.key != _channel?.key || _failure != null) {
       _channel = channel;
-      _start();
+      _pinned = null;
+      _broken.clear();
+      _restart();
       onOpened(channel);
     }
     if (_mode == PlayerMode.mini) _mode = PlayerMode.expanded;
@@ -70,8 +147,45 @@ class PlayerSession extends ChangeNotifier {
 
   void retry() {
     if (_channel == null) return;
-    _release();
-    _start();
+    _broken.clear();
+    _restart();
+    notifyListeners();
+  }
+
+  /// Change la qualité pour cette chaîne et toutes les suivantes.
+  void setQuality(StreamQuality quality) {
+    _quality = quality;
+    _ceiling = StreamQuality.auto;
+    _upgradeAfter = _firstUpgradeSeconds;
+    _pinned = null;
+    _broken.clear();
+    onQualityChanged?.call(quality);
+    if (_channel != null) _restart();
+    notifyListeners();
+  }
+
+  /// Lit une version précise de la chaîne en cours.
+  void playSource(StreamSource source) {
+    _pinned = source;
+    _broken.clear();
+    _restart();
+    notifyListeners();
+  }
+
+  /// Accepte la qualité supérieure proposée.
+  void upgrade() {
+    if (!_canUpgrade) return;
+    _ceiling = _nextCeiling(up: true) ?? _ceiling;
+    _upgradeAfter = min(_upgradeAfter * 2, _maxUpgradeSeconds);
+    _broken.clear();
+    _restart();
+    notifyListeners();
+  }
+
+  void dismissUpgrade() {
+    _canUpgrade = false;
+    _stable = 0;
+    _upgradeAfter = _maxUpgradeSeconds;
     notifyListeners();
   }
 
@@ -80,7 +194,9 @@ class PlayerSession extends ChangeNotifier {
     setMode(PlayerMode.mini);
     _release();
     _channel = null;
+    _source = null;
     _failure = null;
+    _setNotice(null);
     unawaited(WakelockPlus.disable());
     notifyListeners();
   }
@@ -116,16 +232,59 @@ class PlayerSession extends ChangeNotifier {
 
   void _applyVolume() => unawaited(_controller!.setVolume(_muted ? 0 : 100));
 
-  void _start() {
-    final channel = _channel!;
-    _started = false;
+  /// Qualité appliquée : la demande, ou la limite de l'automatisme.
+  StreamQuality get _effective =>
+      _quality == StreamQuality.auto ? _ceiling : _quality;
+
+  StreamSource _choose() {
+    return _pinned ?? _effective.pick(_working);
+  }
+
+  List<StreamSource> get _working {
+    final sources = _channel!.sources;
+    final working = sources.where((s) => !_broken.contains(s)).toList();
+    return working.isEmpty ? sources : working;
+  }
+
+  /// Le cran suivant qui change vraiment quelque chose pour cette chaîne, ou
+  /// `null` : inutile de couper l'image pour relancer le même flux.
+  StreamQuality? _nextCeiling({required bool up}) {
+    const ladder = [
+      StreamQuality.auto,
+      StreamQuality.medium,
+      StreamQuality.low,
+    ];
+    final index = ladder.indexOf(_ceiling);
+    final steps = up
+        ? ladder.take(index).toList().reversed
+        : ladder.skip(index + 1);
+    // Un flux HLS peut contenir plusieurs qualités : chaque cran compte.
+    if (_source!.url.path.endsWith('.m3u8')) return steps.firstOrNull;
+    return steps.where((q) => q.pick(_working) != _source).firstOrNull;
+  }
+
+  bool get _hasSpare =>
+      _pinned == null &&
+      _channel!.sources.any((s) => s != _source && !_broken.contains(s));
+
+  void _restart() {
+    _release();
+    final source = _source = _choose();
+    _started = _progressed = _canUpgrade = false;
     _failure = null;
     _lastShown = null;
+    _lastPosition = Duration.zero;
+    _seconds = _still = _stable = 0;
+    _stalls.clear();
     _controller = VlcPlayerController.network(
-      channel.url.toString(),
-      options: VlcPlayerOptions(extras: vlcOptionsFor(channel)),
+      source.url.toString(),
+      options: VlcPlayerOptions(extras: vlcOptionsFor(source, _effective)),
     )..addListener(_onPlayerChanged);
-    _startTimer = Timer(startTimeout, () => _fail('La chaîne ne répond pas.'));
+    _startTimer = Timer(
+      _hasSpare ? switchTimeout : startTimeout,
+      () => _fail('La chaîne ne répond pas.'),
+    );
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     unawaited(WakelockPlus.enable());
   }
 
@@ -140,22 +299,89 @@ class PlayerSession extends ChangeNotifier {
     }
     // VLC signale la position plusieurs fois par seconde : on ne redessine
     // que si quelque chose de visible a changé.
-    final shown = (_started, value.isPlaying, value.isBuffering, value.size);
+    final shown = (_started, value.isPlaying, value.size);
     if (shown == _lastShown) return;
     _lastShown = shown;
     notifyListeners();
   }
 
+  /// Surveille la fluidité, chaque seconde. Sur Android, le plugin ne signale
+  /// pas les coupures : on les reconnaît à la position qui n'avance plus.
+  void _tick() {
+    if (!_started || !isPlaying) return;
+    _seconds++;
+    final position = _controller!.value.position;
+    if (position != _lastPosition) {
+      _lastPosition = position;
+      final wasStalled = _isStalled;
+      _progressed = true;
+      _still = 0;
+      _stable++;
+      final offer =
+          !_canUpgrade &&
+          _pinned == null &&
+          _quality == StreamQuality.auto &&
+          _stable >= _upgradeAfter &&
+          _nextCeiling(up: true) != null;
+      if (offer) _canUpgrade = true;
+      if (offer || wasStalled) notifyListeners();
+      return;
+    }
+    // Certains flux n'indiquent jamais de position : rien à en déduire.
+    if (!_progressed) return;
+    _still++;
+    if (_still == _stallSeconds) {
+      _stable = 0;
+      _canUpgrade = false;
+      _stalls
+        ..removeWhere((second) => _seconds - second > _stallWindowSeconds)
+        ..add(_seconds);
+      notifyListeners();
+      if (_stalls.length >= _maxStalls) _downgrade();
+    } else if (_still == _longStallSeconds) {
+      _downgrade();
+    } else if (_still == _deadSeconds) {
+      _fail('La diffusion s’est interrompue.');
+    }
+  }
+
+  void _downgrade() {
+    if (_quality != StreamQuality.auto || _pinned != null) return;
+    final next = _nextCeiling(up: false);
+    if (next == null) return;
+    _ceiling = next;
+    _restart();
+    _setNotice('Connexion lente : qualité réduite');
+    notifyListeners();
+  }
+
+  void _setNotice(String? notice) {
+    _noticeTimer?.cancel();
+    _notice = notice;
+    if (notice == null) return;
+    _noticeTimer = Timer(const Duration(seconds: 5), () {
+      _notice = null;
+      notifyListeners();
+    });
+  }
+
   void _fail(String message) {
     if (_failure != null) return;
-    _failure = message;
-    _release();
-    unawaited(WakelockPlus.disable());
+    _broken.add(_source!);
+    if (_hasSpare) {
+      _restart();
+      _setNotice('Essai d’une autre version de la chaîne');
+    } else {
+      _failure = message;
+      _release();
+      unawaited(WakelockPlus.disable());
+    }
     notifyListeners();
   }
 
   void _release() {
     _startTimer?.cancel();
+    _ticker?.cancel();
     final controller = _controller;
     _controller = null;
     if (controller == null) return;
@@ -179,6 +405,7 @@ class PlayerSession extends ChangeNotifier {
   @override
   void dispose() {
     _release();
+    _noticeTimer?.cancel();
     unawaited(WakelockPlus.disable());
     super.dispose();
   }

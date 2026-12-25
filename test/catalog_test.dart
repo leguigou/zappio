@@ -102,6 +102,24 @@ void main() {
     expect(catalog.isInGroup('Famille', kids), isFalse);
   });
 
+  test('un favori d’avant le regroupement est conservé', () async {
+    SharedPreferences.setMockInitialValues({
+      'favorites': ['M6.fr@HD', 'M6.fr@SD', 'Absente.fr'],
+      'favorites.groups': '{"Actu":["M6.fr@HD"]}',
+    });
+    answer = () => http.Response(
+      '#EXTINF:-1 tvg-id="M6.fr@SD",M6 SD\nhttp://a.invalid/1\n'
+      '#EXTINF:-1 tvg-id="M6.fr@HD",M6 HD\nhttp://a.invalid/2\n',
+      200,
+    );
+    final catalog = await newCatalog();
+    await catalog.importUrl('https://example.invalid/list.m3u');
+    expect(catalog.favorites().single.name, 'M6');
+    expect(catalog.favorites(group: 'Actu').single.name, 'M6');
+    catalog.search('m6 hd');
+    expect(names(catalog), ['M6']);
+  });
+
   test('récents : le dernier en tête, sans doublon', () async {
     final catalog = await newCatalog();
     await catalog.importUrl('https://example.invalid/list.m3u');

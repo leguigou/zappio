@@ -73,7 +73,7 @@ class FavoritesTab extends StatelessWidget {
                       return ChannelRow(
                         key: ValueKey(channel.key),
                         channel: channel,
-                        active: channel.url == current?.url,
+                        active: channel.key == current?.key,
                         onTap: () => onPlay(channel),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,

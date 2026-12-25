@@ -47,6 +47,7 @@ class PlaylistRepository {
   static const _favoritesKey = 'favorites';
   static const _groupsKey = 'favorites.groups';
   static const _recentsKey = 'recents';
+  static const _qualityKey = 'quality';
   static const _timeout = Duration(seconds: 60);
 
   File get _cache => File('${directory.path}/playlist.m3u');
@@ -82,6 +83,13 @@ class PlaylistRepository {
 
   Future<void> saveRecents(List<String> keys) =>
       preferences.setStringList(_recentsKey, keys);
+
+  StreamQuality get quality =>
+      StreamQuality.values.asNameMap()[preferences.getString(_qualityKey)] ??
+      StreamQuality.auto;
+
+  Future<void> saveQuality(StreamQuality quality) =>
+      preferences.setString(_qualityKey, quality.name);
 
   /// La dernière playlist importée, ou `null` au premier lancement.
   Future<Playlist?> loadLast() async {

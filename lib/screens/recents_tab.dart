@@ -49,7 +49,7 @@ class RecentsTab extends StatelessWidget {
                       final channel = channels[index];
                       return ChannelRow(
                         channel: channel,
-                        active: channel.url == current?.url,
+                        active: channel.key == current?.key,
                         onTap: () => onPlay(channel),
                         trailing: FavoriteButton(
                           isFavorite: catalog.isFavorite(channel),

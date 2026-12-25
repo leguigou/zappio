@@ -1,4 +1,5 @@
 import '../models/channel.dart';
+import 'variants.dart';
 
 /// Le contenu fourni n'est pas une playlist exploitable.
 class M3uFormatException implements Exception {
@@ -10,10 +11,11 @@ class M3uFormatException implements Exception {
 }
 
 final _attribute = RegExp(r'([\w-]+)="([^"]*)"');
-final _quality = RegExp(r'\s*\((\d{3,4}[pi])\)');
+final _quality = RegExp(r'\s*\((\d{3,4})[pi]\)');
 final _note = RegExp(r'\s*\[([^\]]+)\]');
 
 /// Analyse une playlist M3U et renvoie ses chaînes, dans l'ordre du fichier.
+/// Les versions d'une même chaîne sont réunies.
 ///
 /// [source] est l'adresse de la playlist : elle sert à résoudre les chemins
 /// relatifs. Sans elle (fichier local), les entrées relatives sont ignorées.
@@ -29,7 +31,13 @@ List<Channel> parseM3u(String content, {Uri? source}) {
         'Importez-le plutôt par son adresse.',
       );
     }
-    return [Channel(name: _nameFromUrl(source), url: source)];
+    final name = _nameFromUrl(source);
+    return [
+      Channel(
+        name: name,
+        sources: [StreamSource(name: name, url: source)],
+      ),
+    ];
   }
 
   final channels = <Channel>[];
@@ -56,7 +64,7 @@ List<Channel> parseM3u(String content, {Uri? source}) {
       'Aucune chaîne trouvée : ce contenu ne semble pas être une playlist M3U.',
     );
   }
-  return channels;
+  return groupVariants(channels);
 }
 
 final _lineBreak = RegExp(r'\r\n|\r|\n');
@@ -123,11 +131,12 @@ class _Entry {
         for (final note in m.group(1)!.split(';'))
           if (note.trim().isNotEmpty) note.trim(),
     ];
-    final name = title.replaceAll(_quality, '').replaceAll(_note, '').trim();
+    final cleaned = title.replaceAll(_quality, '').replaceAll(_note, '').trim();
+    final name = _nonEmpty(cleaned) ?? tvgName ?? _nameFromUrl(url);
+    final height = _quality.firstMatch(title)?.group(1);
     final logoUrl = logo == null ? null : Uri.tryParse(logo!);
     return Channel(
-      name: _nonEmpty(name) ?? tvgName ?? _nameFromUrl(url),
-      url: url,
+      name: name,
       tvgId: tvgId,
       logo: switch (logoUrl?.scheme) {
         'http' || 'https' => logoUrl,
@@ -138,10 +147,18 @@ class _Entry {
           // « Undefined » est la façon d'iptv-org de dire « aucune ».
           if (c.trim().isNotEmpty && c.trim() != 'Undefined') c.trim(),
       ],
-      quality: _quality.firstMatch(title)?.group(1),
-      notes: notes,
-      userAgent: userAgent,
-      referrer: referrer,
+      sources: [
+        StreamSource(
+          name: name,
+          url: url,
+          height: height == null
+              ? splitQuality(name).height
+              : int.parse(height),
+          notes: notes,
+          userAgent: userAgent,
+          referrer: referrer,
+        ),
+      ],
     );
   }
 }

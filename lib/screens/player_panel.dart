@@ -7,6 +7,7 @@ import '../services/labels.dart';
 import '../services/player_session.dart';
 import '../theme.dart';
 import '../widgets/channel_widgets.dart';
+import 'quality_sheet.dart';
 
 /// Le lecteur sous ses trois formes : page, plein écran et mini-lecteur.
 ///
@@ -147,6 +148,15 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   ? const Icon(Icons.tv_off, color: ZColors.muted)
                   : _buildFailure(failure),
             if (!mini && (_showControls || failure != null)) ..._controls(),
+            if (!mini && session.canUpgrade)
+              _UpgradeOffer(session: session)
+            else if (!mini && session.notice != null)
+              _Banner(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(session.notice!),
+                ),
+              ),
           ],
         ),
       ),
@@ -213,6 +223,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   onPressed: session.toggleMute,
                 ),
                 const Spacer(),
+                _QualityButton(session: session),
                 IconButton(
                   tooltip: fullscreen
                       ? 'Quitter le plein écran'
@@ -235,7 +246,9 @@ class _VideoSurfaceState extends State<_VideoSurface> {
   }
 
   Widget _buildFailure(String message) {
-    final notes = widget.channel.notes.map(noteLabel).join(' · ');
+    final notes = {for (final source in widget.channel.sources) ...source.notes}
+        .map(noteLabel)
+        .join(' · ');
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -278,6 +291,81 @@ class _LiveBadge extends StatelessWidget {
             fontSize: 13,
             fontWeight: FontWeight.w800,
           ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Qualité demandée et hauteur d'image réelle ; ouvre le sélecteur.
+class _QualityButton extends StatelessWidget {
+  const _QualityButton({required this.session});
+
+  final PlayerSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = session.height;
+    final label = [
+      if (session.quality == StreamQuality.auto && !session.isPinned) 'Auto',
+      if (height != null)
+        '${height}p'
+      else if (session.quality != StreamQuality.auto)
+        qualityLabel(session.quality),
+    ].join(' · ');
+    return Tooltip(
+      message: 'Qualité',
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: Colors.white,
+          backgroundColor: Colors.black54,
+        ),
+        onPressed: () => showQualitySheet(context, session),
+        child: Text(label.isEmpty ? 'Qualité' : label),
+      ),
+    );
+  }
+}
+
+/// Bandeau posé sur la vidéo, sous la barre du haut.
+class _Banner extends StatelessWidget {
+  const _Banner({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: Container(
+      margin: const EdgeInsets.fromLTRB(12, 52, 12, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: ZColors.surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: child,
+    ),
+  );
+}
+
+class _UpgradeOffer extends StatelessWidget {
+  const _UpgradeOffer({required this.session});
+
+  final PlayerSession session;
+
+  @override
+  Widget build(BuildContext context) => _Banner(
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Flexible(
+          child: Text('Connexion stable : passer en qualité supérieure ?'),
+        ),
+        TextButton(onPressed: session.upgrade, child: const Text('Passer')),
+        IconButton(
+          tooltip: 'Garder la qualité actuelle',
+          icon: const Icon(Icons.close, size: 20),
+          onPressed: session.dismissUpgrade,
         ),
       ],
     ),
@@ -485,7 +573,7 @@ class _DetailsState extends State<_Details> {
                   itemCount: channels.length,
                   itemBuilder: (_, index) => ChannelRow(
                     channel: channels[index],
-                    active: channels[index].url == channel.url,
+                    active: channels[index].key == channel.key,
                     onTap: () => widget.session.open(channels[index]),
                   ),
                 ),
