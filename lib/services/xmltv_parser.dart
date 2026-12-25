@@ -15,6 +15,9 @@ void parseXmltv(
   DateTime? start;
   DateTime? stop;
   String? field;
+
+  /// Vrai dans l'âge conseillé, qui a sa propre `value` et parfois son icône.
+  var inRating = false;
   final fields = <String, String>{};
   final text = StringBuffer();
 
@@ -30,6 +33,25 @@ void parseXmltv(
             start = parseXmltvDate(attributes['start']);
             stop = parseXmltvDate(attributes['stop']);
             fields.clear();
+            inRating = false;
+          case 'rating':
+            inRating = true;
+          case 'icon' when !inRating && !fields.containsKey(name):
+            final source = event.attributes
+                .where((a) => a.name == 'src')
+                .firstOrNull
+                ?.value;
+            if (source != null) fields[name] = source;
+          case 'value' when inRating && !fields.containsKey(name):
+            field = name;
+            text.clear();
+          case 'episode-num'
+              when !fields.containsKey(name) &&
+                  event.attributes.any(
+                    (a) => a.name == 'system' && a.value == 'xmltv_ns',
+                  ):
+            field = name;
+            text.clear();
           case 'display-name' || 'title' || 'sub-title' || 'desc' || 'category'
               // Le premier l'emporte : les suivants sont des variantes.
               when !isSelfClosing && !fields.containsKey(name):
@@ -43,6 +65,8 @@ void parseXmltv(
           final value = text.toString().trim();
           if (value.isNotEmpty) fields[name] = value;
           field = null;
+        } else if (name == 'rating') {
+          inRating = false;
         } else if (name == 'channel') {
           final displayName = fields['display-name'];
           if (displayName != null) onChannel(channelId, displayName);
@@ -50,6 +74,7 @@ void parseXmltv(
           final title = fields['title'];
           if (title == null || start == null || stop == null) continue;
           if (!stop.isAfter(start)) continue;
+          final (season, episode) = parseEpisode(fields['episode-num']);
           onProgramme(
             channelId,
             Programme(
@@ -59,12 +84,38 @@ void parseXmltv(
               subtitle: fields['sub-title'],
               description: fields['desc'],
               category: fields['category'],
+              image: fields['icon'],
+              minimumAge: parseMinimumAge(fields['value']),
+              season: season,
+              episode: episode,
             ),
           );
         }
     }
   }
 }
+
+/// Saison et épisode au format « xmltv_ns », numérotés à partir de zéro :
+/// « 13.73. » est l'épisode 74 de la saison 14. Chacun peut manquer.
+(int?, int?) parseEpisode(String? text) {
+  final parts = (text ?? '').split('.');
+  int? number(int index) {
+    if (index >= parts.length) return null;
+    // « 2/10 » : le troisième sur dix.
+    final value = int.tryParse(parts[index].split('/').first.trim());
+    return value == null || value < 0 ? null : value + 1;
+  }
+
+  return (number(0), number(1));
+}
+
+/// « -12 » donne 12. « Tout public » et « -0 » ne donnent rien.
+int? parseMinimumAge(String? text) {
+  final age = int.tryParse(_age.firstMatch(text ?? '')?.group(1) ?? '');
+  return age == null || age == 0 ? null : age;
+}
+
+final _age = RegExp(r'^\s*[-+]?\s*(\d{1,2})\s*$');
 
 final _date = RegExp(
   r'^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?\s*(?:([+-])(\d\d)(\d\d))?',

@@ -82,6 +82,15 @@ String thousands(int number) => '$number'.replaceAllMapped(
   (_) => '\u202f',
 );
 
+/// « Saison 14, épisode 74 », ou `null` si le guide n'en dit rien.
+String? episodeLabel(Programme programme) =>
+    switch ((programme.season, programme.episode)) {
+      (final season?, final episode?) => 'Saison $season, épisode $episode',
+      (final season?, null) => 'Saison $season',
+      (null, final episode?) => 'Épisode $episode',
+      _ => null,
+    };
+
 String timeRange(Programme programme) =>
     '${clock(programme.start)} – ${clock(programme.stop)}';
 

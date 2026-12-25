@@ -266,7 +266,7 @@ void main() {
 <tv><channel id="Info"><display-name>Info TV</display-name></channel>
 <programme start="${date(24, 20)}" stop="${date(24, 21)}" channel="Info"><title>Le journal</title><desc>Les titres du soir</desc></programme>
 <programme start="${date(24, 21)}" stop="${date(24, 23)}" channel="Info"><title>Le débat</title></programme>
-<programme start="${date(25, 20)}" stop="${date(25, 22)}" channel="Info"><title>Le film de Noël</title></programme>
+<programme start="${date(25, 20)}" stop="${date(25, 22)}" channel="Info"><title>Le film de Noël</title><episode-num system="xmltv_ns">0.1.</episode-num><rating><value>-10</value></rating></programme>
 <programme start="${date(26, 7)}" stop="${date(26, 9)}" channel="Info"><title>Dessins animés</title></programme></tv>
 ''')
       ..close();
@@ -280,6 +280,8 @@ void main() {
     expect(find.text('Le film de Noël'), findsOneWidget);
     await tap(tester, find.text('Le film de Noël'));
     expect(find.text('Info TV · Demain · 20:00 – 22:00'), findsOneWidget);
+    expect(find.text('Saison 1, épisode 2'), findsOneWidget);
+    expect(find.text('-10'), findsOneWidget);
     expect(find.text('Regarder'), findsNothing);
     await tester.binding.handlePopRoute();
     await settle(tester);

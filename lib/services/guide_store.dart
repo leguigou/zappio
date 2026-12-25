@@ -10,7 +10,7 @@ import 'xmltv_parser.dart';
 class GuideStore {
   GuideStore(this.path) : _db = _open(path);
 
-  static const _version = 1;
+  static const _version = 2;
 
   final String path;
   final Database _db;
@@ -57,6 +57,10 @@ class GuideStore {
             subtitle TEXT,
             description TEXT,
             category TEXT,
+            image TEXT,
+            minimum_age INTEGER,
+            season INTEGER,
+            episode INTEGER,
             PRIMARY KEY (channel, start)
           ) WITHOUT ROWID;
           CREATE INDEX programme_time ON programme (stop, start);
@@ -80,7 +84,8 @@ class GuideStore {
         'INSERT OR IGNORE INTO channel (id, name) VALUES (?, ?)',
       );
       final programme = _db.prepare(
-        'INSERT OR REPLACE INTO programme VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR REPLACE INTO programme '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
       parseXmltv(
         xmltv,
@@ -95,6 +100,10 @@ class GuideStore {
             p.subtitle,
             p.description,
             p.category,
+            p.image,
+            p.minimumAge,
+            p.season,
+            p.episode,
           ]);
         },
       );
@@ -154,5 +163,9 @@ class GuideStore {
     subtitle: row['subtitle'] as String?,
     description: row['description'] as String?,
     category: row['category'] as String?,
+    image: row['image'] as String?,
+    minimumAge: row['minimum_age'] as int?,
+    season: row['season'] as int?,
+    episode: row['episode'] as int?,
   );
 }

@@ -28,6 +28,11 @@ const _xmltv = '''
   </programme>
   <programme start="20261224210000 +0100" stop="20261224230000 +0100" channel="France3.fr">
     <title>Film</title><sub-title>Partie 1</sub-title><category>Cinéma</category>
+    <star-rating><value>4/5</value></star-rating>
+    <rating system="CSA"><value>-12</value><icon src="pastille.png"/></rating>
+    <icon src="https://a.invalid/film.jpg"/><icon src="https://a.invalid/autre.jpg"/>
+    <episode-num system="onscreen">S2</episode-num>
+    <episode-num system="xmltv_ns">13.73.</episode-num>
   </programme>
   <programme start="20261224190000 +0000" stop="20261224210000 +0000" channel="Arte.fr">
     <title>Concert</title>
@@ -56,6 +61,17 @@ void main() {
     expect(parseXmltvDate('202612241950'), expected);
     expect(parseXmltvDate('demain'), isNull);
     expect(parseXmltvDate(null), isNull);
+  });
+
+  test('saison, épisode et âge conseillé', () {
+    expect(parseEpisode('13.73.'), (14, 74));
+    expect(parseEpisode('0.2/10.0/1'), (1, 3));
+    expect(parseEpisode('.4.'), (null, 5));
+    expect(parseEpisode(null), (null, null));
+    expect(parseMinimumAge('-16'), 16);
+    expect(parseMinimumAge('-0'), isNull);
+    expect(parseMinimumAge('Tout public'), isNull);
+    expect(parseMinimumAge(null), isNull);
   });
 
   group('guide', () {
@@ -98,6 +114,11 @@ void main() {
       expect(current.description, "Toute l'actu");
       expect(current.progressAt(now), 0.5);
       final [_, film] = guide.upcoming(france3);
+      expect(
+        (film.image, film.minimumAge, film.season, film.episode),
+        ('https://a.invalid/film.jpg', 12, 14, 74),
+      );
+      expect((current.image, current.minimumAge), (null, null));
       expect(guide.end, film.stop);
       expect(guide.upcoming(france3, limit: 1), hasLength(1));
       expect(guide.upcoming(france3, from: film.start), hasLength(1));

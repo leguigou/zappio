@@ -5,6 +5,7 @@ import '../models/programme.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
 import '../theme.dart';
+import 'logo_image.dart';
 
 /// Avancement de l'émission en cours.
 class ProgrammeProgress extends StatelessWidget {
@@ -158,6 +159,7 @@ Future<void> showProgramme(
   final now = GuideScope.read(context).now();
   final airing = !programme.start.isAfter(now) && programme.stop.isAfter(now);
   final details = [?programme.subtitle, ?programme.category].join(' · ');
+  final episode = episodeLabel(programme);
   const muted = TextStyle(fontSize: 16, color: ZColors.muted);
   return showModalBottomSheet<void>(
     context: context,
@@ -175,6 +177,7 @@ Future<void> showProgramme(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
+          if (programme.image case final image?) _Photo(url: image),
           Text(
             programme.title,
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
@@ -184,6 +187,17 @@ Future<void> showProgramme(
             '${timeRange(programme)}',
             style: const TextStyle(fontSize: 16, color: ZColors.lime),
           ),
+          if (programme.minimumAge != null || episode != null)
+            Row(
+              spacing: 10,
+              children: [
+                if (programme.minimumAge case final age?) _AgeBadge(age: age),
+                if (episode != null)
+                  Expanded(
+                    child: Text(episode, style: const TextStyle(fontSize: 16)),
+                  ),
+              ],
+            ),
           if (details.isNotEmpty) Text(details, style: muted),
           Text(
             programme.description ?? 'Pas de résumé pour cette émission.',
@@ -204,6 +218,62 @@ Future<void> showProgramme(
               ),
             ),
         ],
+      ),
+    ),
+  );
+}
+
+/// Photo de l'émission. Disparaît si elle ne se charge pas.
+class _Photo extends StatelessWidget {
+  const _Photo({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Image(
+      image: LogoImage(url, maxSize: 1280, photo: true),
+      frameBuilder: (_, child, frame, _) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: ColoredBox(color: ZColors.surfaceHigh, child: child),
+          ),
+        ),
+      ),
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    ),
+  );
+}
+
+/// Âge conseillé, comme la pastille affichée à la télévision.
+class _AgeBadge extends StatelessWidget {
+  const _AgeBadge({required this.age});
+
+  final int age;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Déconseillé aux moins de $age ans',
+    excludeSemantics: true,
+    child: Container(
+      width: 34,
+      height: 34,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white,
+      ),
+      child: Text(
+        '-$age',
+        style: const TextStyle(
+          color: Colors.black,
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     ),
   );

@@ -16,17 +16,22 @@ final _logos = CacheManager(
   Config(DefaultCacheManager.key, maxNrOfCacheObjects: 1000),
 );
 
+/// Photos des émissions, à part : elles ne doivent pas chasser les logos.
+final _photos = CacheManager(Config('zappio-photos', maxNrOfCacheObjects: 200));
+
 /// Logo gardé sur le téléphone après le premier téléchargement, réduit à la
-/// taille affichée et éclairci s'il est trop sombre pour l'interface.
+/// taille affichée et éclairci s'il est trop sombre pour l'interface. Une
+/// [photo] n'est jamais retouchée.
 @immutable
 class LogoImage extends ImageProvider<LogoImage> {
-  const LogoImage(this.url, {required this.maxSize});
+  const LogoImage(this.url, {required this.maxSize, this.photo = false});
 
   final String url;
 
   /// Plus grand côté, en pixels. Certains logos d'origine en font plusieurs
   /// milliers et satureraient la mémoire.
   final int maxSize;
+  final bool photo;
 
   @override
   Future<LogoImage> obtainKey(ImageConfiguration configuration) =>
@@ -37,11 +42,15 @@ class LogoImage extends ImageProvider<LogoImage> {
       OneFrameImageStreamCompleter(_load());
 
   Future<ImageInfo> _load() async {
-    final file = await _logos.getSingleFile(url, headers: _headers);
+    final file = await (photo ? _photos : _logos).getSingleFile(
+      url,
+      headers: _headers,
+    );
     final bytes = await file.readAsBytes();
     final image = Uri.parse(url).path.toLowerCase().endsWith('.svg')
         ? await _drawSvg(bytes)
         : await _decode(bytes);
+    if (photo) return ImageInfo(image: image);
     final pixels = (await image.toByteData())!.buffer.asUint8List();
     if (!lightenDarkLogo(pixels)) return ImageInfo(image: image);
 
@@ -92,10 +101,13 @@ class LogoImage extends ImageProvider<LogoImage> {
 
   @override
   bool operator ==(Object other) =>
-      other is LogoImage && other.url == url && other.maxSize == maxSize;
+      other is LogoImage &&
+      other.url == url &&
+      other.maxSize == maxSize &&
+      other.photo == photo;
 
   @override
-  int get hashCode => Object.hash(url, maxSize);
+  int get hashCode => Object.hash(url, maxSize, photo);
 }
 
 /// Passe en clair les parties noires ou gris foncé d'un logo détouré, et garde
