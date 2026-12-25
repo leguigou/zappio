@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/channel.dart';
 import '../services/labels.dart';
 import '../theme.dart';
+import 'logo_image.dart';
 
 /// Logo de la chaîne, ou son nom si le logo manque ou ne se charge pas.
 class ChannelLogo extends StatelessWidget {
@@ -28,12 +29,12 @@ class ChannelLogo extends StatelessWidget {
       ),
     );
     if (logo == null) return fallback;
-    return Image.network(
-      logo.toString(),
+    return Image(
+      image: LogoImage(
+        logo.toString(),
+        maxSize: (width * MediaQuery.devicePixelRatioOf(context)).round(),
+      ),
       fit: BoxFit.contain,
-      // Certains logos font plusieurs milliers de pixels : on décode à la
-      // taille affichée pour ne pas saturer la mémoire.
-      cacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).round(),
       frameBuilder: (_, child, frame, _) => frame == null ? fallback : child,
       errorBuilder: (_, _, _) => fallback,
     );
@@ -54,43 +55,49 @@ class ChannelCard extends StatelessWidget {
       button: true,
       label: channel.name,
       excludeSemantics: true,
-      child: Column(
-        children: [
-          Expanded(
-            // Son propre Material : sinon le fond de la carte déborderait de la
-            // grille pendant le défilement.
-            child: Material(
-              type: MaterialType.transparency,
-              child: Ink(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  border: Border.all(color: ZColors.outline, width: 0.8),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [ZColors.surfaceHigh, ZColors.surface],
+      onTap: onTap,
+      // Le nom sous la carte lance aussi la chaîne.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Column(
+          children: [
+            Expanded(
+              // Son propre Material : sinon le fond de la carte déborderait de la
+              // grille pendant le défilement.
+              child: Material(
+                type: MaterialType.transparency,
+                child: Ink(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(color: ZColors.outline, width: 0.8),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [ZColors.surfaceHigh, ZColors.surface],
+                    ),
                   ),
-                ),
-                child: InkWell(
-                  borderRadius: radius,
-                  onTap: onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: ChannelLogo(channel: channel, width: 90),
+                  child: InkWell(
+                    borderRadius: radius,
+                    onTap: onTap,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: ChannelLogo(channel: channel, width: 90),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            channel.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ),
-        ],
+            const SizedBox(height: 6),
+            Text(
+              channel.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
       ),
     );
   }
