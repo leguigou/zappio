@@ -4,6 +4,7 @@ import '../models/channel.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/player_session.dart';
+import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import 'explore_tab.dart';
@@ -17,10 +18,16 @@ enum _Tab { live, explore, favorites, recents }
 
 /// Ossature de l'application : onglets, navigation et lecteur par-dessus.
 class Shell extends StatefulWidget {
-  const Shell({super.key, required this.catalog, required this.guide});
+  const Shell({
+    super.key,
+    required this.catalog,
+    required this.guide,
+    required this.updates,
+  });
 
   final Catalog catalog;
   final Guide guide;
+  final Updates updates;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -41,6 +48,8 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     _catalog.addListener(_startGuide);
+    // Sans réseau, on cherchera au prochain lancement.
+    widget.updates.check().ignore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) runLoading(context, _catalog.restore);
     });
@@ -116,6 +125,7 @@ class _ShellState extends State<Shell> {
                   children: [
                     LiveTab(
                       catalog: _catalog,
+                      updates: widget.updates,
                       onPlay: _play,
                       onExplore: () => _goTo(_Tab.explore),
                       onEditFavorites: () => _goTo(_Tab.favorites),

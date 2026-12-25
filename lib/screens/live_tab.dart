@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../models/channel.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
+import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
+import '../widgets/update_card.dart';
 import 'group_editor.dart';
 import 'playlist_actions.dart';
 
@@ -15,12 +17,14 @@ class LiveTab extends StatefulWidget {
   const LiveTab({
     super.key,
     required this.catalog,
+    required this.updates,
     required this.onPlay,
     required this.onExplore,
     required this.onEditFavorites,
   });
 
   final Catalog catalog;
+  final Updates updates;
   final ValueChanged<Channel> onPlay;
   final VoidCallback onExplore;
   final VoidCallback onEditFavorites;
@@ -70,11 +74,16 @@ class _LiveTabState extends State<LiveTab> {
                       tooltip: 'Réglages',
                       iconSize: 28,
                       icon: const Icon(Icons.settings_outlined),
-                      onPressed: () => showPlaylistSettings(context, catalog),
+                      onPressed: () => showPlaylistSettings(
+                        context,
+                        catalog,
+                        widget.updates,
+                      ),
                     ),
                   ],
                 ),
               ),
+              UpdateCard(updates: widget.updates),
               TabTitle(
                 'Mes favoris',
                 action: IconButton(

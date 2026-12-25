@@ -101,6 +101,8 @@ jobs:
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "out/Zappio-$VERSION.apk"
 
       - name: Vérifier l’APK
+        env:
+          CODE: ${{ steps.mode.outputs.code }}
         run: |
           set -euo pipefail
           apk=$(ls out/*.apk)
@@ -114,6 +116,9 @@ jobs:
           grep -q 'libsqlite3.*\.so' out/contenu.txt
           rm out/contenu.txt
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          # L'application compare ce numéro à celui du dépôt : ils doivent être égaux.
+          "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -q "versionCode='$CODE'" "$RUNNER_TEMP/badging.txt"
           "$tools/apksigner" verify --print-certs "$apk"
           echo "### $(basename "$apk") : $(du -h "$apk" | cut -f1), arm64-v8a" >> "$GITHUB_STEP_SUMMARY"
 

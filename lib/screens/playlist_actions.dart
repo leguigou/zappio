@@ -5,6 +5,7 @@ import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/playlist_repository.dart';
+import '../services/updates.dart';
 import '../theme.dart';
 
 /// Playlist publique proposée au premier lancement.
@@ -49,8 +50,28 @@ Future<void> importFromFile(BuildContext context, Catalog catalog) =>
       }
     });
 
-/// Réglages de la playlist, ouverts par la roue dentée.
-Future<void> showPlaylistSettings(BuildContext context, Catalog catalog) {
+/// Cherche une mise à jour à la demande, et dit ce qu'il en est.
+Future<void> _checkUpdates(BuildContext context, Updates updates) async {
+  final messenger = ScaffoldMessenger.of(context);
+  String? message;
+  try {
+    await updates.check();
+    if (updates.status == UpdateStatus.none) message = 'Zappio est à jour.';
+  } on Exception catch (e) {
+    debugPrint('Recherche de mise à jour : $e');
+    message = 'Impossible de vérifier les mises à jour. Réessayez plus tard.';
+  }
+  if (message != null && messenger.mounted) {
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+/// Réglages, ouverts par la roue dentée.
+Future<void> showPlaylistSettings(
+  BuildContext context,
+  Catalog catalog,
+  Updates updates,
+) {
   final playlist = catalog.playlist;
   final guide = GuideScope.of(context);
   return showModalBottomSheet<void>(
@@ -115,6 +136,20 @@ Future<void> showPlaylistSettings(BuildContext context, Catalog catalog) {
               'Actualiser le guide TV',
               () => runLoading(context, guide.refresh),
             ),
+            ListTile(
+              title: const Text(
+                'Application',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                'Zappio ${updates.installedName}',
+                style: const TextStyle(color: ZColors.muted),
+              ),
+            ),
+            action(Icons.system_update, 'Rechercher une mise à jour', () {
+              updates.offerAgain();
+              _checkUpdates(context, updates);
+            }),
             action(
               Icons.info_outline,
               'Licences',

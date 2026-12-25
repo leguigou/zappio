@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,6 +11,7 @@ import 'app.dart';
 import 'services/catalog.dart';
 import 'services/guide.dart';
 import 'services/playlist_repository.dart';
+import 'services/updates.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +22,8 @@ Future<void> main() async {
   });
   final directory = await getApplicationSupportDirectory();
   final preferences = await SharedPreferences.getInstance();
+  final cache = await getTemporaryDirectory();
+  final package = await PackageInfo.fromPlatform();
   runApp(
     ZappioApp(
       catalog: Catalog(
@@ -26,6 +32,11 @@ Future<void> main() async {
       guide: Guide(
         path: '${directory.path}/guide.db',
         preferences: preferences,
+      ),
+      updates: Updates(
+        directory: Directory('${cache.path}/updates'),
+        installedCode: int.parse(package.buildNumber),
+        installedName: package.version,
       ),
     ),
   );

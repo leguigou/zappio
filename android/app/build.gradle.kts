@@ -20,10 +20,8 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
+        // Exactement le numéro de pubspec.yaml : le dépôt d'APK annonce le même.
+        // Voir force-version-code-ignoring-abi dans gradle.properties.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -64,4 +62,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // FileProvider, pour remettre l'APK d'une mise à jour à l'installateur.
+    implementation("androidx.core:core:1.13.1")
 }

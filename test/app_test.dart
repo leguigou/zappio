@@ -15,6 +15,7 @@ import 'package:zappio/services/guide.dart';
 import 'package:zappio/services/guide_store.dart';
 import 'package:zappio/services/player_session.dart';
 import 'package:zappio/services/playlist_repository.dart';
+import 'package:zappio/services/updates.dart';
 
 import 'fake_vlc.dart';
 
@@ -35,6 +36,8 @@ void main() {
 
   late Catalog catalog;
   late Guide guide;
+  late Updates updates;
+  var latest = '';
 
   setUp(() async {
     vlc.opened.clear();
@@ -55,6 +58,16 @@ void main() {
       now: () => DateTime(2026, 12, 24, 20, 30),
     );
     addTearDown(guide.dispose);
+    latest = '';
+    updates = Updates(
+      directory: Directory('${directory.path}/updates'),
+      installedCode: 5,
+      installedName: '0.5.0',
+      client: MockClient(
+        (_) async => http.Response(latest, latest.isEmpty ? 404 : 200),
+      ),
+    );
+    addTearDown(updates.dispose);
     catalog = Catalog(
       PlaylistRepository(
         directory: directory,
@@ -86,12 +99,16 @@ void main() {
     await tester.runAsync(
       () => catalog.importUrl('https://example.invalid/list.m3u'),
     );
-    await tester.pumpWidget(ZappioApp(catalog: catalog, guide: guide));
+    await tester.pumpWidget(
+      ZappioApp(catalog: catalog, guide: guide, updates: updates),
+    );
     await settle(tester);
   }
 
   testWidgets('premier import, filtre par pays, lecture', (tester) async {
-    await tester.pumpWidget(ZappioApp(catalog: catalog, guide: guide));
+    await tester.pumpWidget(
+      ZappioApp(catalog: catalog, guide: guide, updates: updates),
+    );
     await settle(tester);
     await tap(tester, find.text('Importer une adresse'));
     await tester.tap(find.text('Importer'));
@@ -231,6 +248,24 @@ void main() {
     await tap(tester, find.text('Basse'));
     expect(catalog.quality, StreamQuality.low);
     expect(vlc.opened.last.options, contains(':adaptive-logic=lowest'));
+  });
+
+  testWidgets('propose une mise à jour, que l’on peut remettre', (
+    tester,
+  ) async {
+    latest = jsonEncode({
+      'versionCode': 6,
+      'versionName': '0.6.0',
+      'size': 65 * 1024 * 1024,
+      'sha256': 'a' * 64,
+      'apkUrl': 'https://zappio.deloffre.fr/apk/latest.apk',
+    });
+    await tester.runAsync(updates.check);
+    await start(tester);
+    expect(find.text('Zappio 0.6.0 est disponible'), findsOneWidget);
+    expect(find.text('65 Mo à télécharger'), findsOneWidget);
+    await tap(tester, find.byTooltip('Plus tard'));
+    expect(find.text('Zappio 0.6.0 est disponible'), findsNothing);
   });
 
   testWidgets('créer un groupe et y ranger un favori', (tester) async {

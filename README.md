@@ -37,6 +37,14 @@ l'APK signé est aussi publié dans Releases. Il faut pour cela deux secrets dan
 Sans eux, chaque APK est signé avec une clé de développement différente :
 il faut désinstaller l'ancien avant d'installer le nouveau.
 
+## Publier une mise à jour
+
+1. Augmenter les deux parties de `version` dans `pubspec.yaml`, par exemple
+   `0.2.0+2002` puis `0.2.1+2003`. C'est le numéro après le `+` qui compte.
+2. Envoyer sur `main` : GitHub compile l'APK et le met sur le dépôt.
+3. Au lancement suivant, l'application la propose sur l'accueil, la télécharge
+   si l'utilisateur accepte, vérifie son empreinte et ouvre l'installateur.
+
 ## Organisation
 
 | Fichier | Rôle |
@@ -48,6 +56,7 @@ il faut désinstaller l'ancien avant d'installer le nouveau.
 | `lib/services/player_session.dart` | Lecture en cours avec libVLC, qualité automatique |
 | `lib/services/guide.dart` | Guide TV : téléchargement et émission en cours |
 | `lib/services/guide_store.dart` | Base SQLite du guide |
+| `lib/services/updates.dart` | Mises à jour depuis le dépôt d'APK |
 | `lib/screens/shell.dart` | Onglets et navigation |
 | `lib/screens/player_panel.dart` | Page de lecture, plein écran et mini-lecteur |
 | `lib/theme.dart` | Couleurs et styles |
