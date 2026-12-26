@@ -180,6 +180,63 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # Version d'essai pour les télés : publiée aussi depuis les branches, pour
+  # l'avoir tout de suite sur la TV / le Chromecast sans attendre la fusion.
+  # Le dépôt /apk (téléphones) n'est jamais touché.
+  publish-tele-essai:
+    if: github.ref != 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Zappio-Tele-${{ needs.build.outputs.version }}.apk
+          path: out-tele
+      - name: Déposer l’APK télé d’essai sur le serveur
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          CODE: ${{ needs.build.outputs.code }}
+          APK_HUB_URL: ${{ vars.APK_HUB_URL }}
+          APK_HUB_TOKEN: ${{ secrets.APK_HUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          hub="${APK_HUB_URL%/}"
+          mkdir -p out
+          apk="out-tele/Zappio-Tele-$VERSION.apk"
+          test -f "$apk"
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          size=$(stat -c '%s' "$apk")
+          announced() {
+            curl -sS --max-time 25 "$hub/tele/latest.json" -o out/tele.json &&
+              jq -e "$@" out/tele.json >/dev/null 2>&1
+          }
+          same() {
+            announced --argjson code "$CODE" --arg sha "$sha" --argjson size "$size" \
+              --arg url "$hub/tele/latest.apk" \
+              '.versionCode == $code and .sha256 == $sha and .size == $size and .apkUrl == $url'
+          }
+          # Une version plus récente (publiée depuis main) n'est pas remplacée
+          # par une version d'essai.
+          if announced --argjson code "$CODE" '(.versionCode // 0) > $code'; then
+            echo "Version télé plus récente déjà en place : essai non déposé."
+            exit 0
+          fi
+          if ! same; then
+            status=$(curl -sS --connect-timeout 15 --max-time 180 --request POST \
+              --data-binary @"$apk" -o out/reponse.json -w '%{http_code}' \
+              -H "X-Admin-Token: $APK_HUB_TOKEN" \
+              -H "X-Filename: zappio-tele-$VERSION.apk" \
+              -H "X-Version: $VERSION ($CODE)" \
+              -H "X-Note: essai branche ${GITHUB_REF_NAME} · télé" "$hub/tele/upload" || true)
+            if [[ "$status" != "201" ]]; then
+              echo "::error::Dépôt télé d’essai refusé (HTTP $status) : $(head -c 200 out/reponse.json 2>/dev/null)."
+              exit 1
+            fi
+          fi
+          same
+          curl -fsS --max-time 180 "$hub/tele/latest.apk" -o out/depot-tele.apk
+          echo "$sha  out/depot-tele.apk" | sha256sum --check
+
   publish:
     if: needs.build.outputs.release == 'true'
     needs: build
