@@ -1,0 +1,23 @@
+name: flutter_vlc_player
+description: Copie de flutter_vlc_player 7.4.3 pour Android, voir README.md.
+version: 7.4.3+1
+homepage: https://github.com/solid-software/flutter_vlc_player/
+publish_to: none
+
+environment:
+  sdk: ^3.7.0
+  flutter: '>=3.3.0'
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: software.solid.fluttervlcplayer
+        pluginClass: FlutterVlcPlayerPlugin
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  flutter_vlc_player_platform_interface: ^2.0.5
+  meta: ^1.8.0
