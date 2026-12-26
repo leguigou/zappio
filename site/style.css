@@ -342,6 +342,17 @@ section { padding-block: 72px; }
   transform: translateY(2px);
 }
 .install .button { white-space: nowrap; }
+.install-actions {
+  display: grid;
+  gap: 12px;
+  justify-items: stretch;
+}
+.button.ghost {
+  background: transparent;
+  color: var(--white);
+  border: 1px solid var(--surface-high);
+}
+.button.ghost:hover { border-color: var(--muted); }
 
 /* Questions */
 .questions {

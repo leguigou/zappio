@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://zappio.deloffre.fr/assets/brand.svg">
   <link rel="canonical" href="https://zappio.deloffre.fr/">
   <link rel="icon" href="assets/brand.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body id="top">
   <a class="skip" href="#contenu">Aller au contenu</a>
@@ -105,9 +105,12 @@
             <li>Ouvre le fichier et autorise l’installation depuis cette source si Android le demande.</li>
             <li>Lance Zappio, puis importe une playlist M3U par son adresse ou par un fichier.</li>
           </ol>
-          <p>Sur une télé (Chromecast, Android TV) : <a href="https://zappio.deloffre.fr/tele/latest.apk">télécharger la version télé</a> (APK 32 bits d’essai, à la télécommande).</p>
+          <p class="install-tele">Sur une télé (Chromecast, Android TV) : prends la version télé, en 32 bits, qui se pilote à la télécommande.</p>
         </div>
-        <a class="button primary" href="https://zappio.deloffre.fr/apk/latest.apk">Télécharger l’APK</a>
+        <div class="install-actions">
+          <a class="button primary" id="download-main" href="https://zappio.deloffre.fr/apk/latest.apk">Télécharger l’APK</a>
+          <a class="button ghost" id="download-tele" href="https://zappio.deloffre.fr/tele/latest.apk">Version télé (Chromecast)</a>
+        </div>
       </div>
     </section>
 
@@ -145,5 +148,24 @@
     <a href="https://zappio.deloffre.fr/apk/">Dépôt d’APK</a>
     <span class="spacer">Utilise uniquement les playlists et flux que tu as le droit de regarder.</span>
   </footer>
+  <script>
+    // Depuis une télé (Chromecast avec Google TV, Android TV…), le bouton
+    // principal télécharge l'APK télé (32 bits) au lieu de celui du téléphone.
+    (function () {
+      var ua = navigator.userAgent || '';
+      var tv = /(Google ?TV|Android ?TV|CrKey|BRAVIA|AFT[A-Z]|SmartTV|Web0S)/i.test(ua)
+        || /[?&]tele\b/i.test(location.search);
+      if (!tv) return;
+      var main = document.getElementById('download-main');
+      var tele = document.getElementById('download-tele');
+      if (main && tele) {
+        main.href = tele.href;
+        main.textContent = 'Télécharger pour la télé';
+        tele.style.display = 'none';
+      }
+      var req = document.querySelector('.requirement');
+      if (req) req.textContent = 'Télé / Android TV · 32 bits (armeabi-v7a) · apk signé';
+    })();
+  </script>
 </body>
 </html>
