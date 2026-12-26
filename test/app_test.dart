@@ -491,6 +491,9 @@ void main() {
     }
 
     await start(tester);
+    // Petit écran, avec les barres d'Android en haut et en bas.
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.padding = const FakeViewPadding(top: 30, bottom: 48);
     catalog
         .importFile(
           'perso.m3u',
@@ -500,7 +503,10 @@ void main() {
     await wait();
     await tap(tester, find.byTooltip('Réglages'));
     expect(find.text('2 sources réunies, sans doublon'), findsOneWidget);
-    await act(find.byTooltip('Options de perso.m3u'));
+    await act(find.text('perso.m3u'));
+    // Le menu s'ouvre en entier, au-dessus de la barre d'Android.
+    expect(find.text('Voir ses chaînes').hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('Supprimer')).dy, lessThan(640 - 48));
     await act(find.text('Renommer'));
     await tester.enterText(find.byType(TextField), 'Ma liste');
     await act(find.text('Enregistrer'));
@@ -517,14 +523,14 @@ void main() {
 
     // L'autre, elle, s'enlève, sauf si l'on renonce.
     for (final answer in ['Annuler', 'Supprimer']) {
-      await act(find.byTooltip('Options de example.invalid'));
+      await act(find.text('example.invalid'));
       await act(find.text('Supprimer'));
       expect(catalog.sources, hasLength(2));
       await act(find.text(answer).last);
     }
     expect(catalog.sources.single.label, 'Ma liste');
 
-    await act(find.byTooltip('Options de Ma liste'));
+    await act(find.text('Ma liste'));
     await act(find.text('Voir ses chaînes'));
     expect(find.text('Chaînes'), findsNWidgets(2));
     expect(find.text('1 chaîne'), findsOneWidget);

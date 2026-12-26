@@ -206,6 +206,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final backups = _catalog.index?.updatedAt;
     return _Card(
       children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 14, 16, 2),
+          child: Text(
+            'Touchez une source pour la renommer ou la supprimer',
+            style: TextStyle(fontSize: 14, color: ZColors.muted),
+          ),
+        ),
         for (final source in _catalog.sources)
           _Tile(
             icon: source.url == null
@@ -214,29 +221,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: source.label,
             subtitle: _describe(source),
             onTap: () => _showSource(source),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Semantics(
-                  label: 'Utiliser ${source.label}',
-                  child: Switch(
-                    value: source.enabled,
-                    inactiveThumbColor: ZColors.muted,
-                    onChanged: _catalog.loading
-                        ? null
-                        : (value) => runLoading(
-                            context,
-                            () => _catalog.enableSource(source, value),
-                          ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Options de ${source.label}',
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.more_vert, color: ZColors.muted),
-                  onPressed: () => _showSource(source),
-                ),
-              ],
+            trailing: Semantics(
+              label: 'Utiliser ${source.label}',
+              child: Switch(
+                value: source.enabled,
+                inactiveThumbColor: ZColors.muted,
+                onChanged: _catalog.loading
+                    ? null
+                    : (value) => runLoading(
+                        context,
+                        () => _catalog.enableSource(source, value),
+                      ),
+              ),
             ),
           ),
         _Tile(

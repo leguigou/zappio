@@ -15,10 +15,12 @@ Future<void> showSource(
 }) async {
   final action = await showModalBottomSheet<Future<void> Function()>(
     context: context,
+    // Sans cela, le menu s'arrête à la moitié de l'écran.
+    isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
     builder: (sheet) => SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(sheet).bottom + 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
