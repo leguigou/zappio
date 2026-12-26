@@ -21,12 +21,18 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+      - name: Faire de la place sur cette machine jetable
+        run: |
+          df -h / /mnt | cat
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
+          df -h / | cat
       - name: Démarrer une Google TV virtuelle
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$sdk/sdkmanager" --install emulator platform-tools "system-images;android-36;google-tv;x86_64" > /dev/null
+          df -h / | cat
           echo no | "$sdk/avdmanager" create avd -n tele -k "system-images;android-36;google-tv;x86_64" -d tv_1080p
           nohup "$ANDROID_HOME/emulator/emulator" -avd tele -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/emu.log" 2>&1 &
       - name: Compiler les deux versions
