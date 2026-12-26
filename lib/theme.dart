@@ -9,6 +9,7 @@ abstract final class ZColors {
   static const outline = Color(0xFF3A3A3C);
   static const active = Color(0xFF262912);
   static const muted = Color(0xFFB4B4B8);
+  static const danger = Color(0xFFFF7B72);
 }
 
 ThemeData zappioTheme() {

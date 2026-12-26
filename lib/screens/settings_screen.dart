@@ -192,6 +192,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     context,
     _catalog,
     source,
+    detail: _describe(source),
     onExplore: () {
       Navigator.pop(context);
       widget.onExplore();
@@ -207,10 +208,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return _Card(
       children: [
         const Padding(
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 2),
-          child: Text(
-            'Touchez une source pour la renommer ou la supprimer',
-            style: TextStyle(fontSize: 14, color: ZColors.muted),
+          padding: EdgeInsets.fromLTRB(16, 14, 16, 10),
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(
+              'Touchez une source pour la modifier',
+              style: TextStyle(fontSize: 14, color: ZColors.muted),
+            ),
           ),
         ),
         for (final source in _catalog.sources)
