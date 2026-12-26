@@ -105,7 +105,7 @@ void main() {
     );
     await catalog.refreshIfOld();
     expect(names(catalog), ['Télé Infos', 'Junior 2']);
-    expect(catalog.updatedAt, now);
+    expect(catalog.sources.single.updatedAt, now);
     expect(catalog.loading, isFalse);
 
     final next = await newCatalog();
@@ -115,27 +115,100 @@ void main() {
     expect(requests, 3);
   });
 
-  test(
-    'l’actualisation n’écrase pas une playlist choisie entre-temps',
-    () async {
-      final catalog = await newCatalog();
-      await catalog.importUrl('https://example.invalid/list.m3u');
-      now = now.add(const Duration(days: 1));
-      final refreshing = catalog.refreshIfOld();
-      await catalog.importFile(
-        'perso.m3u',
-        utf8.encode('#EXTM3U\n#EXTINF:-1,Perso\nhttps://example.invalid/9\n'),
-      );
-      await refreshing;
-      expect(names(catalog), ['Perso']);
-      // Un fichier local n'a pas d'adresse où chercher une nouvelle version.
-      await catalog.refreshIfOld();
-      expect(requests, 2);
-      final next = await newCatalog();
-      await next.restore();
-      expect(names(next), ['Perso']);
-    },
-  );
+  test('réunit les sources, une seule fois chaque chaîne', () async {
+    final catalog = await newCatalog();
+    await catalog.importUrl('https://example.invalid/list.m3u');
+    await catalog.toggleFavorite(catalog.visible.first);
+    await catalog.importFile(
+      'perso.m3u',
+      utf8.encode(
+        '#EXTM3U\n#EXTINF:-1 tvg-id="Tele.fr@SD",Télé Infos\n'
+        'https://perso.invalid/1\n'
+        '#EXTINF:-1,Perso\nhttps://perso.invalid/2\n',
+      ),
+    );
+    List<String> hosts() => [
+      for (final s in catalog.favorites().single.sources) s.url.host,
+    ];
+    expect(names(catalog), ['Télé Infos', 'Junior', 'Sport TV', 'Perso']);
+    expect(catalog.sources.map((s) => s.count), [3, 2]);
+    expect(hosts(), ['example.invalid', 'perso.invalid']);
+
+    // L'ordre des sources décide, et survit au redémarrage.
+    await catalog.preferSource(catalog.sources.last);
+    expect(hosts(), ['perso.invalid', 'example.invalid']);
+    final restarted = await newCatalog();
+    await restarted.restore();
+    expect(names(restarted), names(catalog));
+
+    // Désactivée ou supprimée, elle disparaît ; jamais la dernière.
+    await catalog.enableSource(catalog.sources.first, false);
+    expect(hosts(), ['example.invalid']);
+    await expectLater(
+      catalog.removeSource(catalog.sources.last),
+      throwsA(isA<PlaylistException>()),
+    );
+    expect(catalog.visible, hasLength(3));
+    await catalog.removeSource(catalog.sources.first);
+    expect(catalog.sources.single.label, 'example.invalid');
+    expect(Directory('${directory.path}/sources').listSync(), hasLength(1));
+  });
+
+  test('une source en panne garde sa copie, les autres avancent', () async {
+    final catalog = await newCatalog();
+    await catalog.importUrl('https://example.invalid/list.m3u');
+    answer = () =>
+        http.Response('#EXTM3U\n#EXTINF:-1,B\nhttp://b.invalid/', 200);
+    await catalog.importUrl('https://example.invalid/b.m3u');
+    expect(catalog.sources.last.label, 'example.invalid · b.m3u');
+    // La même adresse actualise, sans doublon.
+    await catalog.importUrl('https://example.invalid/b.m3u');
+    expect(catalog.sources, hasLength(2));
+
+    var first = true;
+    answer = () {
+      if (first) {
+        first = false;
+        return http.Response('', 503);
+      }
+      return http.Response('#EXTM3U\n#EXTINF:-1,C\nhttp://c.invalid/', 200);
+    };
+    await expectLater(
+      catalog.refresh(),
+      throwsA(
+        isA<PlaylistException>().having(
+          (e) => e.message,
+          'message',
+          contains('code 503'),
+        ),
+      ),
+    );
+    expect(names(catalog), ['Télé Infos', 'Junior', 'Sport TV', 'C']);
+    expect(catalog.isUnreachable(catalog.sources.first), isTrue);
+    expect(catalog.isUnreachable(catalog.sources.last), isFalse);
+    expect(catalog.loading, isFalse);
+  });
+
+  test('la playlist de la 0.5 devient la première source', () async {
+    File('${directory.path}/playlist.m3u').writeAsStringSync(_playlist);
+    SharedPreferences.setMockInitialValues({
+      'playlist.label': 'iptv-org.github.io',
+      'playlist.url': defaultPlaylist,
+      'playlist.date': now.millisecondsSinceEpoch,
+      'favorites': ['Sport.uk@SD'],
+    });
+    final catalog = await newCatalog();
+    await catalog.restore();
+    expect(catalog.visible, hasLength(3));
+    expect('${catalog.sources.single.url}', defaultPlaylist);
+    expect(catalog.sources.single.updatedAt, now);
+    expect(catalog.favorites().single.name, 'Sport TV');
+    expect(requests, 0);
+
+    final next = await newCatalog();
+    await next.restore();
+    expect(next.visible, hasLength(3));
+  });
 
   test('range, ordonne et retire les favoris', () async {
     final catalog = await newCatalog();

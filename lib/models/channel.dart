@@ -11,6 +11,7 @@ class StreamSource {
     this.notes = const [],
     this.userAgent,
     this.referrer,
+    this.backup = false,
   });
 
   /// Nom d'origine dans la playlist, par exemple « M6 HD ».
@@ -27,6 +28,10 @@ class StreamSource {
   /// En-têtes HTTP exigés par certains flux, à transmettre au lecteur.
   final String? userAgent;
   final String? referrer;
+
+  /// Flux de secours, absent des playlists de l'utilisateur : essayé seulement
+  /// quand les autres ne marchent pas.
+  final bool backup;
 
   /// Hauteur supposée quand elle n'est pas annoncée : entre SD et HD.
   int get rank => height ?? 540;
@@ -46,7 +51,7 @@ class Channel {
 
   final String name;
 
-  /// Jamais vide, la meilleure version en premier.
+  /// Jamais vide, la meilleure version en premier et les secours à la fin.
   final List<StreamSource> sources;
   final String tvgId;
   final Uri? logo;
@@ -80,14 +85,18 @@ enum StreamQuality {
 
   /// La version qui convient le mieux parmi [sources], triées de la meilleure
   /// à la moins bonne.
-  StreamSource pick(List<StreamSource> sources) => switch (this) {
-    auto || high => sources.first,
-    medium => sources.firstWhere(
-      (s) => s.rank <= mediumHeight,
-      orElse: () => sources.last,
-    ),
-    low => sources.last,
-  };
+  StreamSource pick(List<StreamSource> sources) {
+    final own = sources.where((s) => !s.backup).toList();
+    final usable = own.isEmpty ? sources : own;
+    return switch (this) {
+      auto || high => usable.first,
+      medium => usable.firstWhere(
+        (s) => s.rank <= mediumHeight,
+        orElse: () => usable.last,
+      ),
+      low => usable.last,
+    };
+  }
 
   /// Beaucoup de flux contiennent eux-mêmes plusieurs qualités, entre
   /// lesquelles VLC choisit selon le débit. Ces options encadrent son choix.

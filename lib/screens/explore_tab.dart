@@ -33,7 +33,7 @@ class ExploreTab extends StatefulWidget {
 class _ExploreTabState extends State<ExploreTab> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
-  List<Channel>? _shown;
+  int? _shown;
 
   Catalog get _catalog => widget.catalog;
 
@@ -55,8 +55,8 @@ class _ExploreTabState extends State<ExploreTab> {
     // Un import vide aussi la recherche côté catalogue.
     if (_search.text != _catalog.query) _search.text = _catalog.query;
     // Nouvelle liste (filtre, import) : on repart du haut.
-    if (!identical(_shown, _catalog.visible)) {
-      _shown = _catalog.visible;
+    if (_shown != _catalog.selection) {
+      _shown = _catalog.selection;
       if (_scroll.hasClients) _scroll.jumpTo(0);
     }
   }

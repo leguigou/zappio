@@ -9,6 +9,16 @@ String categoryLabel(String category) => _categories[category] ?? category;
 
 String countryLabel(String code) => _countries[code] ?? code.toUpperCase();
 
+bool isCountry(String code) => _countries.containsKey(code);
+
+/// Code d'un pays écrit en toutes lettres, comme « France ».
+String? countryCode(String label) => _codes[normalize(label.trim())];
+
+final _codes = {
+  for (final MapEntry(:key, :value) in _countries.entries)
+    normalize(value): key,
+};
+
 /// Drapeau emoji d'un code pays.
 String countryFlag(String code) {
   // iptv-org utilise « uk », Unicode ne connaît que le code officiel « gb ».
@@ -35,7 +45,7 @@ String? unavailableLabel(ChannelState? state) => switch (state) {
 String channelDetails(Channel channel) {
   final country = channel.country;
   final best = channel.sources.first;
-  final versions = channel.sources.length;
+  final versions = channel.sources.where((s) => !s.backup).length;
   return [
     if (country != null) countryFlag(country),
     if (best.height != null) '${best.height}p',

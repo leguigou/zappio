@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'services/availability.dart';
 import 'services/catalog.dart';
+import 'services/channel_index.dart';
 import 'services/diagnostics.dart';
 import 'services/guide.dart';
 import 'services/playlist_repository.dart';
@@ -36,6 +37,10 @@ Future<void> main() async {
     ZappioApp(
       catalog: Catalog(
         PlaylistRepository(directory: directory, preferences: preferences),
+        index: ChannelIndex(
+          path: '${directory.path}/channels.db',
+          preferences: preferences,
+        ),
       ),
       guide: Guide(
         path: '${directory.path}/guide.db',

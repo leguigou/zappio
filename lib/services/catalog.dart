@@ -1,16 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/channel.dart';
+import 'channel_index.dart';
 import 'labels.dart';
 import 'playlist_repository.dart';
 
 /// Une valeur de filtre et le nombre de chaînes concernées.
 typedef Facet = ({String value, String label, int count});
 
-/// État du catalogue : playlist courante, filtres et favoris.
+/// Playlist publique chargée au premier lancement.
+const defaultPlaylist = 'https://iptv-org.github.io/iptv/index.m3u';
+
+/// État du catalogue : sources, chaînes réunies, filtres et favoris.
 class Catalog extends ChangeNotifier {
-  Catalog(this._repository)
-    : _favorites = _repository.favorites,
+  Catalog(this._repository, {this.index})
+    : _sources = _repository.sources,
+      _favorites = _repository.favorites,
       _groups = _repository.groups,
       _recents = _repository.recents;
 
@@ -21,6 +28,11 @@ class Catalog extends ChangeNotifier {
   static const _retryDelay = Duration(minutes: 15);
 
   final PlaylistRepository _repository;
+
+  /// Annuaire public qui complète les sources.
+  final ChannelIndex? index;
+  List<PlaylistSource> _sources;
+  final Set<int> _unreachable = {};
   final List<String> _favorites;
   final Map<String, Set<String>> _groups;
   final List<String> _recents;
@@ -32,7 +44,10 @@ class Catalog extends ChangeNotifier {
   List<Facet> _categories = const [];
   List<Facet> _countries = const [];
   bool _loading = false;
-  DateTime? _lastAttempt;
+  Future<void>? _last;
+  bool _refreshing = false;
+  final Map<int, DateTime> _lastAttempts = {};
+  int _selection = 0;
   String _query = '';
   String? _category;
   String? _country;
@@ -40,8 +55,15 @@ class Catalog extends ChangeNotifier {
   Playlist? get playlist => _playlist;
   bool get loading => _loading;
 
-  /// Date du dernier téléchargement de la playlist.
-  DateTime? get updatedAt => _repository.updatedAt;
+  /// Sources dans l'ordre de préférence.
+  List<PlaylistSource> get sources => List.unmodifiable(_sources);
+
+  /// Le site n'a pas répondu la dernière fois : on utilise sa copie.
+  bool isUnreachable(PlaylistSource source) => _unreachable.contains(source.id);
+
+  /// Change quand l'utilisateur demande une autre liste, pas quand la sienne
+  /// est actualisée.
+  int get selection => _selection;
   List<Channel> get visible => _visible;
   List<Facet> get categories => _categories;
   List<Facet> get countries => _countries;
@@ -51,95 +73,238 @@ class Catalog extends ChangeNotifier {
   bool get hasFilters =>
       _query.isNotEmpty || _category != null || _country != null;
 
-  Future<void> restore() => _load(_repository.loadLast);
+  /// Relit les copies gardées sur le téléphone.
+  Future<void> restore() => _exclusive(() async {
+    await _repository.adoptFormerPlaylist();
+    _sources = _repository.sources;
+    if (_sources.isNotEmpty) await _rebuild();
+  });
 
-  Future<void> importUrl(String url) => _load(() => _repository.importUrl(url));
+  /// Ajoute une source, ou l'actualise si elle est déjà là.
+  Future<void> importUrl(String input) => _exclusive(() async {
+    final url = parseUserUrl(input);
+    final received = await _repository.download(url);
+    final known = _sources.where((s) => s.url == url).firstOrNull;
+    await _receive(
+      known ?? PlaylistSource(id: _newId, label: _newLabel(url), url: url),
+      received,
+      enable: true,
+    );
+    await _rebuild(keepFilters: false);
+  });
 
-  Future<void> importFile(String name, List<int> bytes) =>
-      _load(() => _repository.importFile(name, bytes));
+  /// Ajoute un fichier, ou remplace celui du même nom.
+  Future<void> importFile(String name, List<int> bytes) => _exclusive(() async {
+    final received = await _repository.check(bytes);
+    final known = _sources
+        .where((s) => s.url == null && s.label == name)
+        .firstOrNull;
+    await _receive(
+      known ?? PlaylistSource(id: _newId, label: name),
+      received,
+      enable: true,
+    );
+    await _rebuild(keepFilters: false);
+  });
 
-  /// Retélécharge la playlist en gardant les filtres en place.
-  Future<void> refresh() async {
-    final url = _playlist?.url;
-    if (url == null) return;
-    await _load(() => _repository.importUrl(url.toString()), keepFilters: true);
-  }
+  /// Retélécharge toutes les sources actives. Celles qui échouent gardent
+  /// leur ancienne copie, et sont nommées dans l'erreur.
+  Future<void> refresh() => _exclusive(() async {
+    final failed = await _download(_sources.where((s) => s.enabled));
+    await _rebuild();
+    if (failed.isEmpty) return;
+    final (source, error) = failed.first;
+    throw PlaylistException(
+      _sources.length == 1
+          ? error.message
+          : failed.length == 1
+          ? '${source.label} : ${error.message}'
+          : '${failed.length} sources n’ont pas répondu. '
+                'Leur ancienne liste est gardée.',
+    );
+  });
 
-  /// Actualise en arrière-plan une playlist de la veille. Sans réseau ou si le
-  /// site est en panne, l'ancienne reste en place, sans message.
+  /// Actualise en arrière-plan ce qui date de la veille. Sans réseau ou si un
+  /// site est en panne, l'ancienne liste reste en place, sans message.
   Future<void> refreshIfOld() async {
-    final current = _playlist;
-    final url = current?.url;
-    final now = _repository.now();
-    bool older(DateTime? date, Duration age) =>
-        date == null || now.difference(date).abs() >= age;
-    if (url == null ||
-        _loading ||
-        !older(updatedAt, _maxAge) ||
-        !older(_lastAttempt, _retryDelay)) {
-      return;
-    }
-    _lastAttempt = now;
-    final Playlist playlist;
-    final List<int> bytes;
+    if (_refreshing) return;
+    _refreshing = true;
     try {
-      (playlist, bytes) = await _repository.download(url.toString());
-    } on PlaylistException catch (e) {
-      debugPrint('Actualisation de la playlist : $e');
-      return;
+      final now = _repository.now();
+      bool older(DateTime? date, Duration age) =>
+          date == null || now.difference(date).abs() >= age;
+      final old = [
+        for (final source in _sources)
+          if (source.enabled &&
+              source.url != null &&
+              older(_lastAttempts[source.id], _retryDelay) &&
+              (older(source.updatedAt, _maxAge) ||
+                  !_repository.hasCopy(source.id)))
+            source,
+      ];
+      for (final source in old) {
+        _lastAttempts[source.id] = now;
+      }
+      final failed = await _download(old);
+      final completed = await index?.refreshIfOld() ?? false;
+      if (completed || failed.length < old.length) await _exclusive(_rebuild);
+    } finally {
+      _refreshing = false;
     }
-    // Une autre playlist a pu être choisie pendant le téléchargement.
-    if (_loading || _playlist != current || playlist.channels.isEmpty) return;
-    await _load(() async {
-      await _repository.save(playlist, bytes);
-      return playlist;
-    }, keepFilters: true);
   }
 
-  Future<void> _load(
-    Future<Playlist?> Function() load, {
-    bool keepFilters = false,
+  Future<List<(PlaylistSource, PlaylistException)>> _download(
+    Iterable<PlaylistSource> sources,
+  ) async {
+    final failed = <(PlaylistSource, PlaylistException)>[];
+    await Future.wait([
+      for (final source in sources)
+        if (source.url case final url?)
+          () async {
+            try {
+              final received = await _repository.download(url);
+              // Elle a pu être supprimée pendant le téléchargement.
+              if (_sources.any((s) => s.id == source.id)) {
+                await _receive(source, received);
+              }
+            } on PlaylistException catch (e) {
+              debugPrint('Actualisation de ${source.label} : $e');
+              _unreachable.add(source.id);
+              failed.add((source, e));
+            }
+          }(),
+    ]);
+    return failed;
+  }
+
+  Future<void> _receive(
+    PlaylistSource source,
+    Received received, {
+    bool? enable,
   }) async {
-    if (_loading) return;
+    await _repository.write(source.id, received.bytes);
+    _unreachable.remove(source.id);
+    // Relue maintenant : elle a pu être renommée entre-temps.
+    final index = _sources.indexWhere((s) => s.id == source.id);
+    final updated = (index < 0 ? source : _sources[index]).copyWith(
+      updatedAt: source.url == null ? null : _repository.now(),
+      count: received.count,
+      enabled: enable,
+    );
+    index < 0 ? _sources.add(updated) : _sources[index] = updated;
+    await _repository.saveSources(_sources);
+  }
+
+  int get _newId => _sources.fold(0, (id, s) => s.id > id ? s.id : id) + 1;
+
+  /// L'hôte du site, précisé quand une autre source en vient déjà.
+  String _newLabel(Uri url) {
+    final file = url.pathSegments.where((s) => s.isNotEmpty).lastOrNull;
+    return _sources.any((s) => s.url?.host == url.host) && file != null
+        ? '${url.host} · $file'
+        : url.host;
+  }
+
+  Future<void> renameSource(PlaylistSource source, String label) async {
+    final index = _sources.indexWhere((s) => s.id == source.id);
+    if (index < 0) return;
+    _sources[index] = _sources[index].copyWith(label: label);
+    notifyListeners();
+    await _repository.saveSources(_sources);
+  }
+
+  Future<void> enableSource(PlaylistSource source, bool enabled) =>
+      _exclusive(() async {
+        if (!enabled) _keepOne(source);
+        final index = _sources.indexWhere((s) => s.id == source.id);
+        if (index < 0) return;
+        _sources[index] = _sources[index].copyWith(enabled: enabled);
+        await _repository.saveSources(_sources);
+        await _rebuild();
+      });
+
+  /// À qualité égale, les flux de [source] seront essayés en premier.
+  Future<void> preferSource(PlaylistSource source) => _exclusive(() async {
+    final index = _sources.indexWhere((s) => s.id == source.id);
+    if (index <= 0) return;
+    _sources.insert(0, _sources.removeAt(index));
+    await _repository.saveSources(_sources);
+    await _rebuild();
+  });
+
+  Future<void> removeSource(PlaylistSource source) => _exclusive(() async {
+    _keepOne(source);
+    _sources.removeWhere((s) => s.id == source.id);
+    await _repository.saveSources(_sources);
+    await _repository.delete(source.id);
+    await _rebuild();
+  });
+
+  void _keepOne(PlaylistSource source) {
+    if (_sources.any((s) => s.enabled && s.id != source.id)) return;
+    throw const PlaylistException(
+      'Gardez au moins une source active : sans elle, plus aucune chaîne.',
+    );
+  }
+
+  /// Une opération à la fois, dans l'ordre des demandes.
+  Future<void> _exclusive(Future<void> Function() action) async {
+    final previous = _last;
+    final done = Completer<void>();
+    _last = done.future;
     _loading = true;
     notifyListeners();
+    await previous;
     try {
-      final playlist = await load();
-      if (playlist == null) return;
-      _playlist = playlist;
-      _byKey = {};
-      for (final channel in playlist.channels) {
-        for (final key in [channel.key, ...channel.aliases]) {
-          _byKey.putIfAbsent(key, () => channel);
-        }
-      }
-      _adoptGroupedKeys(_favorites);
-      _adoptGroupedKeys(_recents);
-      for (final MapEntry(:key, :value) in _groups.entries) {
-        _groups[key] = value.map(_groupedKey).toSet();
-      }
-      _searchable = [
-        for (final c in playlist.channels)
-          // Les noms d'origine aussi : « M6 HD » doit trouver « M6 ».
-          (c, normalize({c.name, ...c.sources.map((s) => s.name)}.join(' '))),
-      ];
-      _categories = _facets(
-        playlist.channels.expand((c) => c.categories),
-        categoryLabel,
-      );
-      _countries = _facets(
-        playlist.channels.map((c) => c.country).nonNulls,
-        countryLabel,
-      );
-      if (!keepFilters) {
-        _query = '';
-        _category = _country = null;
-      }
-      _applyFilters();
+      await action();
     } finally {
-      _loading = false;
+      done.complete();
+      if (identical(_last, done.future)) _loading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> _rebuild({bool keepFilters = true}) async {
+    final playlist = await _repository.merge(
+      _sources.where((s) => s.enabled),
+      index: index?.path,
+    );
+    if (playlist.channels.isEmpty) {
+      // Copies perdues : l'application repart comme au premier lancement.
+      _playlist = null;
+      return;
+    }
+    _playlist = playlist;
+    _byKey = {for (final channel in playlist.channels) channel.key: channel};
+    for (final channel in playlist.channels) {
+      for (final key in channel.aliases) {
+        _byKey.putIfAbsent(key, () => channel);
+      }
+    }
+    _adoptGroupedKeys(_favorites);
+    _adoptGroupedKeys(_recents);
+    for (final MapEntry(:key, :value) in _groups.entries) {
+      _groups[key] = value.map(_groupedKey).toSet();
+    }
+    _searchable = [
+      for (final c in playlist.channels)
+        // Les noms d'origine aussi : « M6 HD » doit trouver « M6 ».
+        (c, normalize({c.name, ...c.sources.map((s) => s.name)}.join(' '))),
+    ];
+    _categories = _facets(
+      playlist.channels.expand((c) => c.categories),
+      categoryLabel,
+    );
+    _countries = _facets(
+      playlist.channels.map((c) => c.country).nonNulls,
+      countryLabel,
+    );
+    if (!keepFilters) {
+      _query = '';
+      _category = _country = null;
+      _selection++;
+    }
+    _applyFilters();
   }
 
   /// Un favori enregistré sous une version (« M6 HD ») désigne désormais la
@@ -190,6 +355,7 @@ class Catalog extends ChangeNotifier {
 
   void _filter(VoidCallback change) {
     change();
+    _selection++;
     _applyFilters();
     notifyListeners();
   }

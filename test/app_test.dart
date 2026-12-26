@@ -433,7 +433,7 @@ void main() {
     await loaded();
     expect(requested, hasLength(2));
 
-    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1200));
     await settle(tester);
     expect(tester.getBottomLeft(find.text('Licences')).dy, lessThan(640 - 48));
     await tap(tester, find.text('Mode diagnostic'));
@@ -449,10 +449,55 @@ void main() {
           .first,
     );
     await tap(tester, find.byTooltip('Actualiser le guide TV'));
-    await tester.drag(find.byType(ListView).last, const Offset(0, 600));
+    await tester.drag(find.byType(ListView).last, const Offset(0, 1200));
     await settle(tester);
     await tap(tester, find.byTooltip('Retour'));
     expect(find.text('Mes favoris'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('réglages : renommer, désactiver et supprimer une source', (
+    tester,
+  ) async {
+    Future<void> wait() async {
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+    }
+
+    Future<void> act(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await settle(tester);
+      await tester.tap(finder);
+      await wait();
+    }
+
+    await start(tester);
+    catalog
+        .importFile(
+          'perso.m3u',
+          utf8.encode('#EXTM3U\n#EXTINF:-1,Perso\nhttps://perso.invalid/2\n'),
+        )
+        .ignore();
+    await wait();
+    await tap(tester, find.byTooltip('Réglages'));
+    expect(find.text('2 sources réunies, sans doublon'), findsOneWidget);
+    await act(find.text('perso.m3u'));
+    await act(find.text('Renommer'));
+    await tester.enterText(find.byType(TextField), 'Ma liste');
+    await act(find.text('Enregistrer'));
+    expect(find.text('Ma liste'), findsOneWidget);
+
+    await act(find.byType(Switch).first);
+    expect(catalog.visible.single.name, 'Perso');
+    // La dernière source active reste.
+    await act(find.text('Ma liste'));
+    await act(find.text('Supprimer'));
+    expect(find.textContaining('au moins une source'), findsOneWidget);
+    expect(catalog.sources, hasLength(2));
     expect(tester.takeException(), isNull);
   });
 

@@ -4,11 +4,13 @@ import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
+import '../services/playlist_repository.dart';
 import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/update_card.dart';
 import 'playlist_actions.dart';
+import 'source_sheet.dart';
 
 /// Réglages, ouverts par la roue dentée.
 class SettingsScreen extends StatefulWidget {
@@ -84,6 +86,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 const _Header(),
                 _buildPlaylist(),
+                _buildSources(),
                 _Card(
                   children: [
                     _Tile(
@@ -169,10 +172,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildSources() {
+    final backups = _catalog.index?.updatedAt;
+    return _Card(
+      children: [
+        for (final source in _catalog.sources)
+          _Tile(
+            icon: source.url == null
+                ? Icons.description_outlined
+                : Icons.dns_outlined,
+            title: source.label,
+            subtitle: _describe(source),
+            onTap: () => showSource(context, _catalog, source),
+            trailing: Semantics(
+              label: 'Utiliser ${source.label}',
+              child: Switch(
+                value: source.enabled,
+                inactiveThumbColor: ZColors.muted,
+                onChanged: _catalog.loading
+                    ? null
+                    : (value) => runLoading(
+                        context,
+                        () => _catalog.enableSource(source, value),
+                      ),
+              ),
+            ),
+          ),
+        _Tile(
+          icon: Icons.health_and_safety_outlined,
+          title: 'Flux de secours',
+          subtitle: backups == null
+              ? 'Téléchargés en Wi-Fi depuis iptv-org'
+              : 'iptv-org · ${shortDate(backups)}',
+          trailing: const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+
+  String _describe(PlaylistSource source) => [
+    if (source.count > 0)
+      '${thousands(source.count)} chaîne${source.count > 1 ? 's' : ''}',
+    if (source.url == null)
+      'fichier'
+    else if (_catalog.isUnreachable(source))
+      'injoignable, copie gardée'
+    else if (source.updatedAt case final date?)
+      shortDate(date),
+  ].join(' · ');
+
   Widget _buildPlaylist() {
     final playlist = _catalog.playlist;
     final loading = _catalog.loading;
-    final updated = _catalog.updatedAt;
+    final active = _catalog.sources.where((s) => s.enabled).length;
+    final online = _catalog.sources.any((s) => s.enabled && s.url != null);
     return _Card(
       highlighted: true,
       children: [
@@ -182,7 +235,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'PLAYLIST',
+                'MES CHAÎNES',
                 style: TextStyle(
                   color: ZColors.lime,
                   fontSize: 13,
@@ -218,15 +271,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  [
-                    playlist.label,
-                    if (updated != null) shortDate(updated),
-                  ].join(' · '),
+                  active > 1
+                      ? '$active sources réunies, sans doublon'
+                      : 'Ajoutez d’autres sources, elles seront réunies',
                   style: const TextStyle(color: ZColors.muted),
                 ),
               ],
               const SizedBox(height: 18),
-              if (playlist?.url != null) ...[
+              if (online) ...[
                 SizedBox(
                   width: double.infinity,
                   height: 48,
@@ -245,6 +297,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 10),
               ],
+              const Padding(
+                padding: EdgeInsets.only(top: 6, bottom: 8),
+                child: Text(
+                  'Ajouter une source',
+                  style: TextStyle(color: ZColors.muted),
+                ),
+              ),
               Row(
                 spacing: 10,
                 children: [
@@ -252,7 +311,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: _ImportButton(
                       tooltip: 'Importer une adresse',
                       icon: Icons.link,
-                      label: 'Autre adresse',
+                      label: 'Adresse',
                       onPressed: loading
                           ? null
                           : () => importFromUrl(context, _catalog),

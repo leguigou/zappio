@@ -5,9 +5,6 @@ import '../services/catalog.dart';
 import '../services/playlist_repository.dart';
 import '../services/updates.dart';
 
-/// Playlist publique chargée au premier lancement.
-const defaultPlaylist = 'https://iptv-org.github.io/iptv/index.m3u';
-
 /// Exécute un chargement et affiche son éventuel échec.
 Future<void> runLoading(
   BuildContext context,
@@ -32,7 +29,12 @@ Future<void> runLoading(
 Future<void> importFromUrl(BuildContext context, Catalog catalog) async {
   final url = await showDialog<String>(
     context: context,
-    builder: (_) => const _UrlDialog(),
+    builder: (_) => _UrlDialog(
+      // Proposée si elle manque ; sinon, on vient en ajouter une autre.
+      initial: catalog.sources.any((s) => '${s.url}' == defaultPlaylist)
+          ? ''
+          : defaultPlaylist,
+    ),
   );
   if (url == null || !context.mounted) return;
   await runLoading(context, () => catalog.importUrl(url));
@@ -65,14 +67,16 @@ Future<void> checkUpdates(BuildContext context, Updates updates) async {
 }
 
 class _UrlDialog extends StatefulWidget {
-  const _UrlDialog();
+  const _UrlDialog({required this.initial});
+
+  final String initial;
 
   @override
   State<_UrlDialog> createState() => _UrlDialogState();
 }
 
 class _UrlDialogState extends State<_UrlDialog> {
-  final _controller = TextEditingController(text: defaultPlaylist);
+  late final _controller = TextEditingController(text: widget.initial);
   String? _error;
 
   @override
@@ -98,7 +102,11 @@ class _UrlDialogState extends State<_UrlDialog> {
       autofocus: true,
       keyboardType: TextInputType.url,
       autocorrect: false,
-      decoration: InputDecoration(errorText: _error, errorMaxLines: 3),
+      decoration: InputDecoration(
+        hintText: 'https://site.fr/playlist.m3u',
+        errorText: _error,
+        errorMaxLines: 3,
+      ),
       onSubmitted: (_) => _submit(),
     ),
     actions: [

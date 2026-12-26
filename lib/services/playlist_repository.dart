@@ -3,11 +3,15 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import '../models/channel.dart';
+import 'channel_index.dart';
 import 'm3u_parser.dart';
+import 'variants.dart';
 
 /// Échec d'import, avec un message affichable tel quel.
 class PlaylistException implements Exception {
@@ -18,19 +22,82 @@ class PlaylistException implements Exception {
   String toString() => message;
 }
 
+/// Toutes les chaînes des sources actives, doublons réunis.
 class Playlist {
-  const Playlist({required this.label, required this.channels, this.url});
+  const Playlist(this.channels);
 
-  /// Nom affiché : hôte du site ou nom du fichier.
-  final String label;
   final List<Channel> channels;
+}
+
+/// Une playlist ajoutée par l'utilisateur.
+class PlaylistSource {
+  const PlaylistSource({
+    required this.id,
+    required this.label,
+    this.url,
+    this.updatedAt,
+    this.enabled = true,
+    this.count = 0,
+  });
+
+  PlaylistSource.fromJson(Map<String, dynamic> json)
+    : id = json['id'] as int,
+      label = json['label'] as String,
+      url = switch (json['url']) {
+        final String url => Uri.parse(url),
+        _ => null,
+      },
+      updatedAt = switch (json['date']) {
+        final int date => DateTime.fromMillisecondsSinceEpoch(date),
+        _ => null,
+      },
+      enabled = json['enabled'] as bool,
+      count = json['count'] as int;
+
+  final int id;
+
+  /// Nom affiché : hôte du site, nom du fichier, ou choisi par l'utilisateur.
+  final String label;
 
   /// Adresse d'origine, absente pour un fichier local.
   final Uri? url;
+
+  /// Dernier téléchargement, inconnu pour un fichier local.
+  final DateTime? updatedAt;
+  final bool enabled;
+
+  /// Nombre de chaînes, avant réunion avec les autres sources.
+  final int count;
+
+  PlaylistSource copyWith({
+    String? label,
+    DateTime? updatedAt,
+    bool? enabled,
+    int? count,
+  }) => PlaylistSource(
+    id: id,
+    url: url,
+    label: label ?? this.label,
+    updatedAt: updatedAt ?? this.updatedAt,
+    enabled: enabled ?? this.enabled,
+    count: count ?? this.count,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': label,
+    'url': url?.toString(),
+    'date': updatedAt?.millisecondsSinceEpoch,
+    'enabled': enabled,
+    'count': count,
+  };
 }
 
-/// Télécharge ou lit les playlists et garde la dernière sur l'appareil, pour
-/// que l'application redémarre sans réseau.
+/// Une playlist reçue, déjà vérifiée.
+typedef Received = ({List<int> bytes, int count});
+
+/// Télécharge ou lit les playlists et les garde sur l'appareil, pour que
+/// l'application redémarre sans réseau.
 class PlaylistRepository {
   PlaylistRepository({
     required this.directory,
@@ -44,9 +111,7 @@ class PlaylistRepository {
   final http.Client _client;
   final DateTime Function() now;
 
-  static const _labelKey = 'playlist.label';
-  static const _urlKey = 'playlist.url';
-  static const _dateKey = 'playlist.date';
+  static const _sourcesKey = 'sources';
   static const _favoritesKey = 'favorites';
   static const _groupsKey = 'favorites.groups';
   static const _recentsKey = 'recents';
@@ -54,7 +119,47 @@ class PlaylistRepository {
   static const _debugKey = 'debug';
   static const _timeout = Duration(seconds: 60);
 
-  File get _cache => File('${directory.path}/playlist.m3u');
+  File _file(int id) => File('${directory.path}/sources/$id.m3u');
+
+  /// Sources dans l'ordre de préférence.
+  List<PlaylistSource> get sources => [
+    for (final json
+        in jsonDecode(preferences.getString(_sourcesKey) ?? '[]') as List)
+      PlaylistSource.fromJson(json as Map<String, dynamic>),
+  ];
+
+  Future<void> saveSources(List<PlaylistSource> sources) =>
+      preferences.setString(_sourcesKey, jsonEncode(sources));
+
+  /// Jusqu'à la 0.5, il n'y avait qu'une playlist : elle devient la première
+  /// source.
+  Future<void> adoptFormerPlaylist() async {
+    const label = 'playlist.label',
+        url = 'playlist.url',
+        date = 'playlist.date';
+    final former = File('${directory.path}/playlist.m3u');
+    if (preferences.containsKey(_sourcesKey) ||
+        !preferences.containsKey(label) ||
+        !await former.exists()) {
+      return;
+    }
+    await _file(1).parent.create(recursive: true);
+    await former.copy(_file(1).path);
+    await saveSources([
+      PlaylistSource.fromJson({
+        'id': 1,
+        'label': preferences.getString(label),
+        'url': preferences.getString(url),
+        'date': preferences.getInt(date),
+        'enabled': true,
+        'count': 0,
+      }),
+    ]);
+    await former.delete();
+    for (final key in [label, url, date]) {
+      await preferences.remove(key);
+    }
+  }
 
   /// Clés des chaînes favorites, dans l'ordre choisi.
   List<String> get favorites => [...?preferences.getStringList(_favoritesKey)];
@@ -99,33 +204,8 @@ class PlaylistRepository {
 
   Future<void> saveDebug(bool value) => preferences.setBool(_debugKey, value);
 
-  /// Date du dernier téléchargement, inconnue pour un fichier local.
-  DateTime? get updatedAt {
-    final date = preferences.getInt(_dateKey);
-    return date == null ? null : DateTime.fromMillisecondsSinceEpoch(date);
-  }
-
-  /// La dernière playlist importée, ou `null` au premier lancement.
-  Future<Playlist?> loadLast() async {
-    final label = preferences.getString(_labelKey);
-    if (label == null || !await _cache.exists()) return null;
-    final url = preferences.getString(_urlKey);
-    return _parse(
-      await _cache.readAsBytes(),
-      label: label,
-      url: url == null ? null : Uri.parse(url),
-    );
-  }
-
-  Future<Playlist> importUrl(String input) async {
-    final (playlist, bytes) = await download(input);
-    await save(playlist, bytes);
-    return playlist;
-  }
-
-  /// Télécharge et analyse une playlist sans toucher à celle enregistrée.
-  Future<(Playlist, List<int>)> download(String input) async {
-    final url = parseUserUrl(input);
+  /// Télécharge et vérifie une playlist, sans l'enregistrer.
+  Future<Received> download(Uri url) async {
     final http.Response response;
     try {
       response = await _client.get(url).timeout(_timeout);
@@ -141,46 +221,74 @@ class PlaylistRepository {
         'Le site a refusé la demande (code ${response.statusCode}).',
       );
     }
-    final bytes = response.bodyBytes;
-    return (await _parse(bytes, label: url.host, url: url), bytes);
+    return check(response.bodyBytes, url: url);
   }
 
-  Future<Playlist> importFile(String name, List<int> bytes) async {
-    final playlist = await _parse(bytes, label: name);
-    await save(playlist, bytes);
-    return playlist;
-  }
-
-  /// Remplace la playlist enregistrée. Seulement après une analyse réussie :
-  /// un import raté ne doit pas écraser la précédente.
-  Future<void> save(Playlist playlist, List<int> bytes) async {
-    final url = playlist.url;
-    await _cache.writeAsBytes(bytes, flush: true);
-    await preferences.setString(_labelKey, playlist.label);
-    if (url == null) {
-      await preferences.remove(_urlKey);
-      await preferences.remove(_dateKey);
-    } else {
-      await preferences.setString(_urlKey, url.toString());
-      await preferences.setInt(_dateKey, now().millisecondsSinceEpoch);
-    }
-  }
-
-  /// Hors du fil d'affichage : une grosse playlist pèse plusieurs mégaoctets.
-  static Future<Playlist> _parse(
-    List<int> bytes, {
-    required String label,
-    Uri? url,
-  }) async {
+  /// Vérifie que [bytes] contient des chaînes : un import raté ne doit pas
+  /// écraser une copie qui marche.
+  Future<Received> check(List<int> bytes, {Uri? url}) async {
     try {
-      final channels = await Isolate.run(
-        () => parseM3u(decodePlaylist(bytes), source: url),
+      final count = await Isolate.run(
+        () => parseM3u(decodePlaylist(bytes), source: url).length,
       );
-      return Playlist(label: label, channels: channels, url: url);
+      return (bytes: bytes, count: count);
     } on M3uFormatException catch (e) {
       throw PlaylistException(e.message);
     }
   }
+
+  bool hasCopy(int id) => _file(id).existsSync();
+
+  Future<void> write(int id, List<int> bytes) async {
+    final file = _file(id);
+    await file.parent.create(recursive: true);
+    // Une coupure pendant l'écriture ne doit pas abîmer l'ancienne copie.
+    final part = File('${file.path}.part');
+    await part.writeAsBytes(bytes, flush: true);
+    await part.rename(file.path);
+  }
+
+  Future<void> delete(int id) async {
+    if (hasCopy(id)) await _file(id).delete();
+  }
+
+  /// Réunit les copies de [sources], dans leur ordre, complétées par
+  /// l'annuaire [index] s'il existe. Hors du fil d'affichage : une grosse
+  /// playlist pèse plusieurs mégaoctets.
+  Future<Playlist> merge(Iterable<PlaylistSource> sources, {String? index}) {
+    final files = [
+      for (final s in sources) (path: _file(s.id).path, url: s.url),
+    ];
+    return Isolate.run(() => _merge(files, index));
+  }
+
+  static Playlist _merge(List<({String path, Uri? url})> files, String? index) {
+    final channels = <Channel>[];
+    for (final (:path, :url) in files) {
+      try {
+        final bytes = File(path).readAsBytesSync();
+        channels.addAll(parseM3u(decodePlaylist(bytes), source: url));
+      } on Exception catch (e) {
+        // Une copie abîmée ne doit pas priver des autres sources.
+        debugPrint('Source illisible : $e');
+      }
+    }
+    final reader = index == null ? null : IndexReader.open(index);
+    if (reader == null) return Playlist(_group(channels, files.length));
+    try {
+      final identified = channels.map(reader.identify).toList();
+      return Playlist(groupVariants(identified).map(reader.complete).toList());
+    } on SqliteException catch (e) {
+      debugPrint('Annuaire des chaînes : $e');
+      return Playlist(_group(channels, files.length));
+    } finally {
+      reader.close();
+    }
+  }
+
+  /// Chaque source a déjà réuni ses propres versions.
+  static List<Channel> _group(List<Channel> channels, int sources) =>
+      sources > 1 ? groupVariants(channels) : channels;
 }
 
 /// Les playlists sont en UTF-8, sauf d'anciennes encore en Latin-1.

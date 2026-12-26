@@ -67,7 +67,9 @@ String _groupKey(Channel channel) {
   if (id.isNotEmpty) return '${id.replaceFirst(_idMention, '')}\n$name';
   // Sans identifiant, deux pays peuvent avoir une chaîne du même nom : on
   // exige aussi la même catégorie, « FR | HD » et « FR | SD » se valant.
-  final categories = channel.categories.map((c) => splitQuality(c).name);
+  final categories = {
+    for (final category in channel.categories) splitQuality(category).name,
+  };
   return '\n$name\n${normalize(categories.join(';'))}';
 }
 
@@ -93,6 +95,9 @@ Channel _merge(List<Channel> group) {
     logo: group.map((c) => c.logo).nonNulls.firstOrNull,
     categories: {for (final c in group) ...c.categories}.toList(),
     sources: [for (final (_, source) in sources) source],
-    aliases: [for (final c in group.skip(1)) c.key],
+    aliases: {
+      ...first.aliases,
+      for (final c in group.skip(1)) ...[c.key, ...c.aliases],
+    }.where((key) => key != first.key).toList(),
   );
 }

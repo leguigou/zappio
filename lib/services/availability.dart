@@ -33,6 +33,7 @@ class Availability extends ChangeNotifier {
   static const _timeout = Duration(seconds: 8);
   static const _maxRunning = 4;
   static const _maxStored = 3000;
+  static const _maxSources = 6;
 
   /// Une chaîne en panne peut revenir : on la reteste plus tôt.
   static const _workingAge = Duration(hours: 24);
@@ -186,12 +187,14 @@ class Availability extends ChangeNotifier {
   /// Une seule version qui répond suffit.
   Future<ChannelState?> _probe(Channel channel) async {
     final states = <ChannelState?>{};
-    for (final source in channel.sources.take(4)) {
+    for (final source in channel.sources.take(_maxSources)) {
       final state = await _probeSource(source);
       if (state == ChannelState.working || _closed) return state;
       states.add(state);
     }
-    if (states.contains(null) || channel.sources.length > 4) return null;
+    if (states.contains(null) || channel.sources.length > _maxSources) {
+      return null;
+    }
     return states.contains(ChannelState.blocked)
         ? ChannelState.blocked
         : ChannelState.down;

@@ -9,6 +9,8 @@ import '../theme.dart';
 /// chaîne en cours.
 Future<void> showQualitySheet(BuildContext context, PlayerSession session) {
   final sources = session.channel?.sources ?? const <StreamSource>[];
+  final own = sources.where((s) => !s.backup).toList();
+  final backups = sources.where((s) => s.backup).toList();
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -32,6 +34,15 @@ Future<void> showQualitySheet(BuildContext context, PlayerSession session) {
           onTap();
         },
       );
+      Widget version(StreamSource source) => choice(
+        source.name,
+        [
+          if (source.height != null) '${source.height}p',
+          ...source.notes.map(noteLabel),
+        ].join(' · '),
+        selected: source == session.source,
+        onTap: () => session.playSource(source),
+      );
       return SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 16),
         child: Column(
@@ -47,16 +58,11 @@ Future<void> showQualitySheet(BuildContext context, PlayerSession session) {
               ),
             if (sources.length > 1) ...[
               const _Heading('Versions', 'Pour cette chaîne seulement'),
-              for (final source in sources)
-                choice(
-                  source.name,
-                  [
-                    if (source.height != null) '${source.height}p',
-                    ...source.notes.map(noteLabel),
-                  ].join(' · '),
-                  selected: source == session.source,
-                  onTap: () => session.playSource(source),
-                ),
+              ...own.map(version),
+            ],
+            if (backups.isNotEmpty) ...[
+              const _Heading('Secours', 'Essayés si la chaîne ne marche pas'),
+              ...backups.map(version),
             ],
           ],
         ),
