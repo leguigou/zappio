@@ -258,6 +258,8 @@ class IndexReader {
   /// [channel] sous son identifiant public, quand son nom et son pays ne
   /// laissent aucun doute. Sinon, telle quelle.
   Channel identify(Channel channel) {
+    // Un film peut porter le nom d'une chaîne.
+    if (channel.isVideo) return channel;
     final id = _baseId(channel.tvgId);
     if (id.isNotEmpty && _channel.select([id]).isNotEmpty) return channel;
     final country = _countryOf(channel);
@@ -283,6 +285,7 @@ class IndexReader {
 
   /// [channel] avec le logo qui lui manque et ses flux de secours.
   Channel complete(Channel channel) {
+    if (channel.isVideo) return channel;
     final id = _baseId(channel.tvgId);
     if (id.isEmpty) return channel;
     var logo = channel.logo;

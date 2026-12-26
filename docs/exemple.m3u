@@ -1,0 +1,37 @@
+#EXTM3U
+
+# --- FILMS ET VIDÉOS ---
+# Le nombre après EXTINF: est la durée en secondes (5400 = 1 h 30). Mets -1 si tu ne la connais pas.
+
+#EXTINF:5400 tvg-logo="https://ton-site.fr/images/mon-film.jpg" group-title="Films",Mon premier film
+https://ton-site.fr/videos/mon-film.mp4
+
+#EXTINF:1440 tvg-logo="https://ton-site.fr/images/corse.jpg" group-title="Vacances",Vacances en Corse
+https://ton-site.fr/videos/corse.mp4
+
+#EXTINF:-1 group-title="Famille",Noël en famille
+https://ton-site.fr/videos/noel.mkv
+
+# --- VIDÉO EN .m3u8 ---
+# Ajoute type="video", sinon Zappio la prend pour une chaîne en direct.
+
+#EXTINF:3600 type="video" tvg-logo="https://ton-site.fr/images/concert.jpg" group-title="Concerts",Concert de juin
+https://ton-site.fr/videos/concert/index.m3u8
+
+# --- UNE SÉRIE ---
+# Même nom de série sur chaque ligne, puis S01E01, S01E02...
+
+#EXTINF:2460 tvg-logo="https://ton-site.fr/images/serie-1.jpg" group-title="Séries",Ma série S01E01 - Le départ
+https://ton-site.fr/videos/ma-serie/s01e01.mp4
+
+#EXTINF:2340 tvg-logo="https://ton-site.fr/images/serie-2.jpg" group-title="Séries",Ma série S01E02 - La rencontre
+https://ton-site.fr/videos/ma-serie/s01e02.mp4
+
+#EXTINF:2520 tvg-logo="https://ton-site.fr/images/serie-3.jpg" group-title="Séries",Ma série S02E01 - Le retour
+https://ton-site.fr/videos/ma-serie/s02e01.mp4
+
+# --- UN DIRECT ---
+# Il reste dans l'onglet Chaînes.
+
+#EXTINF:-1 tvg-logo="https://ton-site.fr/images/ma-chaine.png" group-title="Mes chaînes",Ma chaîne en direct
+https://ton-site.fr/direct/index.m3u8

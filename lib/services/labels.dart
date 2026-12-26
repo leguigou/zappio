@@ -48,6 +48,7 @@ String channelDetails(Channel channel) {
   final versions = channel.sources.where((s) => !s.backup).length;
   return [
     if (country != null) countryFlag(country),
+    if (channel.duration case final duration?) videoLength(duration),
     if (best.height != null) '${best.height}p',
     if (versions > 1) '$versions versions',
     ...channel.categories.map(categoryLabel),
@@ -82,6 +83,15 @@ const _weekdays = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
 String guideStatus(DateTime? updated) {
   if (updated == null) return 'pas encore téléchargé';
   return 'mis à jour le ${shortDate(updated)}';
+}
+
+/// Durée d'une vidéo : « 1 h 42 », « 24 min » ou « 45 s ».
+String videoLength(Duration time) {
+  if (time.inMinutes == 0) return '${time.inSeconds} s';
+  final minutes = (time.inSeconds / 60).round();
+  if (minutes < 60) return '$minutes min';
+  final rest = minutes % 60;
+  return '${minutes ~/ 60} h${rest == 0 ? '' : ' ${'$rest'.padLeft(2, '0')}'}';
 }
 
 /// Instant d'une vidéo : `4:07`, ou `1:04:07`.

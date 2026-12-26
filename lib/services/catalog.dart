@@ -6,6 +6,7 @@ import '../models/channel.dart';
 import 'channel_index.dart';
 import 'labels.dart';
 import 'playlist_repository.dart';
+import 'video_library.dart';
 
 /// Une valeur de filtre et le nombre de chaînes concernées.
 typedef Facet = ({String value, String label, int count});
@@ -19,13 +20,17 @@ class Catalog extends ChangeNotifier {
     : _sources = _repository.sources,
       _favorites = _repository.favorites,
       _groups = _repository.groups,
-      _recents = _repository.recents;
+      _recents = _repository.recents,
+      _positions = _repository.positions,
+      _durations = _repository.durations,
+      _watched = _repository.watched;
 
   static const maxRecents = 30;
 
   /// Un peu moins d'un jour, pour ne pas sauter le lendemain à la même heure.
   static const _maxAge = Duration(hours: 20);
   static const _retryDelay = Duration(minutes: 15);
+  static const _shortestVideo = Duration(minutes: 1);
 
   final PlaylistRepository _repository;
 
@@ -36,8 +41,13 @@ class Catalog extends ChangeNotifier {
   final List<String> _favorites;
   final Map<String, Set<String>> _groups;
   final List<String> _recents;
+  final Map<String, Duration> _positions;
+  final Map<String, Duration> _durations;
+  final List<String> _watched;
 
   Playlist? _playlist;
+  List<Channel> _channels = const [];
+  VideoLibrary _library = VideoLibrary(const []);
   Map<String, Channel> _byKey = const {};
   List<(Channel, String)> _searchable = const [];
   List<Channel> _visible = const [];
@@ -53,7 +63,12 @@ class Catalog extends ChangeNotifier {
   String? _country;
   int? _origin;
 
+  /// Tout le contenu des sources, ou `null` avant le premier import.
   Playlist? get playlist => _playlist;
+
+  /// Les chaînes, sans les vidéos.
+  List<Channel> get channels => _channels;
+  VideoLibrary get library => _library;
   bool get loading => _loading;
 
   /// Sources dans l'ordre de préférence.
@@ -80,7 +95,16 @@ class Catalog extends ChangeNotifier {
   List<Facet> get origins => [
     for (final source in _sources)
       if (source.enabled)
-        (value: '${source.id}', label: source.label, count: source.count),
+        if (channelsOf(source) case final count when count > 0)
+          (value: '${source.id}', label: source.label, count: count),
+  ];
+
+  int channelsOf(PlaylistSource source) =>
+      _channels.where((c) => c.origins.contains(source.id)).length;
+
+  List<Channel> videosOf(PlaylistSource source) => [
+    for (final video in _library.videos)
+      if (video.origins.contains(source.id)) video,
   ];
   bool get hasFilters =>
       _query.isNotEmpty ||
@@ -204,6 +228,7 @@ class Catalog extends ChangeNotifier {
     final updated = (index < 0 ? source : _sources[index]).copyWith(
       updatedAt: source.url == null ? null : _repository.now(),
       count: received.count,
+      videos: received.videos,
       enabled: enable,
     );
     index < 0 ? _sources.add(updated) : _sources[index] = updated;
@@ -290,8 +315,34 @@ class Catalog extends ChangeNotifier {
       return;
     }
     _playlist = playlist;
-    _byKey = {for (final channel in playlist.channels) channel.key: channel};
-    for (final channel in playlist.channels) {
+    _sort(playlist.channels);
+    // Source désactivée ou supprimée.
+    if (!(origin?.enabled ?? false)) _origin = null;
+    if (!keepFilters) {
+      _query = '';
+      _category = _country = _origin = null;
+      _selection++;
+    }
+    _applyFilters();
+  }
+
+  /// Sépare les chaînes des vidéos, et prépare la recherche et les filtres.
+  void _sort(List<Channel> all) {
+    final channels = <Channel>[], videos = <Channel>[];
+    for (final channel in all) {
+      if (channel.isVideo) {
+        videos.add(channel);
+      } else if (_isLearned(channel)) {
+        videos.add(channel.copyWith(isVideo: true));
+      } else {
+        channels.add(channel);
+      }
+    }
+    _channels = channels;
+    _library = VideoLibrary(videos);
+    final sorted = channels.followedBy(videos);
+    _byKey = {for (final channel in sorted) channel.key: channel};
+    for (final channel in sorted) {
       for (final key in channel.aliases) {
         _byKey.putIfAbsent(key, () => channel);
       }
@@ -302,27 +353,20 @@ class Catalog extends ChangeNotifier {
       _groups[key] = value.map(_groupedKey).toSet();
     }
     _searchable = [
-      for (final c in playlist.channels)
+      for (final c in channels)
         // Les noms d'origine aussi : « M6 HD » doit trouver « M6 ».
         (c, normalize({c.name, ...c.sources.map((s) => s.name)}.join(' '))),
     ];
-    _categories = _facets(
-      playlist.channels.expand((c) => c.categories),
-      categoryLabel,
-    );
-    _countries = _facets(
-      playlist.channels.map((c) => c.country).nonNulls,
-      countryLabel,
-    );
-    // Source désactivée ou supprimée.
-    if (!(origin?.enabled ?? false)) _origin = null;
-    if (!keepFilters) {
-      _query = '';
-      _category = _country = _origin = null;
-      _selection++;
-    }
-    _applyFilters();
+    _categories = _facets(channels.expand((c) => c.categories), categoryLabel);
+    _countries = _facets(channels.map((c) => c.country).nonNulls, countryLabel);
   }
+
+  /// L'adresse d'un `.m3u8` ne dit pas s'il s'agit d'une vidéo : on le sait
+  /// après l'avoir lu. Une chaîne identifiée reste une chaîne, car certaines
+  /// remplacent leur direct par une courte vidéo d'attente.
+  bool _isLearned(Channel channel) =>
+      channel.tvgId.isEmpty &&
+      (_durations[channel.key] ?? Duration.zero) >= _shortestVideo;
 
   /// Un favori enregistré sous une version (« M6 HD ») désigne désormais la
   /// chaîne qui réunit toutes les versions.
@@ -362,9 +406,70 @@ class Catalog extends ChangeNotifier {
       _repository.saveQuality(quality);
 
   /// Où la vidéo a été arrêtée la dernière fois.
-  Duration? positionOf(Channel channel) => _repository.positionOf(channel.key);
-  Future<void> savePosition(Channel channel, Duration? position) =>
-      _repository.savePosition(channel.key, position);
+  Duration? positionOf(Channel video) => _positions[video.key];
+
+  Future<void> savePosition(Channel video, Duration? position) async {
+    final former = _positions.remove(video.key);
+    if (former == null && position == null) return;
+    if (position != null) _positions[video.key] = position;
+    notifyListeners();
+    await _repository.savePositions(_positions);
+  }
+
+  /// Durée réelle si la vidéo a déjà été lue, sinon celle de la playlist.
+  Duration? durationOf(Channel video) =>
+      _durations[video.key] ?? video.duration;
+
+  /// La lecture a montré que [channel] est une vidéo de cette durée.
+  Future<void> saveDuration(Channel channel, Duration duration) async {
+    if (_durations[channel.key]?.inSeconds == duration.inSeconds) return;
+    _durations.remove(channel.key);
+    _durations[channel.key] = duration;
+    if (!isVideo(channel) && _isLearned(channel) && _playlist != null) {
+      _sort(_playlist!.channels);
+      _applyFilters();
+    }
+    notifyListeners();
+    await _repository.saveDurations(_durations);
+  }
+
+  bool isVideo(Channel channel) =>
+      channel.isVideo || (_byKey[channel.key]?.isVideo ?? false);
+
+  /// Part déjà vue, de 0 à 1, ou `null` si la vidéo n'est pas commencée.
+  double? progressOf(Channel video) {
+    final position = positionOf(video), duration = durationOf(video);
+    if (position == null || duration == null || duration <= Duration.zero) {
+      return null;
+    }
+    return (position.inSeconds / duration.inSeconds).clamp(0.0, 1.0);
+  }
+
+  bool isWatched(Channel video) => _watched.contains(video.key);
+
+  Future<void> addWatched(Channel video) async {
+    _watched
+      ..remove(video.key)
+      ..add(video.key);
+    notifyListeners();
+    await _repository.saveWatched(_watched);
+  }
+
+  /// Vidéos commencées, la dernière regardée en premier.
+  List<Channel> get inProgress => [
+    for (final video in _resolve(_positions.keys.toList().reversed))
+      if (video.isVideo) video,
+  ];
+
+  /// L'épisode commencé, sinon celui qui suit le dernier vu.
+  Episode resumeOf(Show show) {
+    Episode? find(String key) =>
+        show.episodes.where((e) => e.video.key == key).firstOrNull;
+    final started = _positions.keys.toList().reversed.map(find).nonNulls;
+    if (started.isNotEmpty) return started.first;
+    final seen = _watched.reversed.map(find).nonNulls.firstOrNull;
+    return (seen == null ? null : show.after(seen)) ?? show.episodes.first;
+  }
 
   void search(String query) => _filter(() => _query = query);
   void selectCategory(String? value) => _filter(() => _category = value);
@@ -416,7 +521,21 @@ class Catalog extends ChangeNotifier {
         : _favorites.where(_groups[group]?.contains ?? (_) => false),
   );
 
-  List<Channel> get recents => _resolve(_recents);
+  /// Dernières chaînes regardées. Les vidéos ont leur propre reprise.
+  List<Channel> get recents => [
+    for (final channel in _resolve(_recents))
+      if (!channel.isVideo) channel,
+  ];
+
+  List<Channel> favoriteChannels({String? group}) => [
+    for (final channel in favorites(group: group))
+      if (!channel.isVideo) channel,
+  ];
+
+  List<Channel> get favoriteVideos => [
+    for (final channel in favorites())
+      if (channel.isVideo) channel,
+  ];
 
   List<Channel> _resolve(Iterable<String> keys) =>
       keys.map((key) => _byKey[key]).nonNulls.toList();
@@ -471,6 +590,7 @@ class Catalog extends ChangeNotifier {
   }
 
   Future<void> addRecent(Channel channel) async {
+    if (isVideo(channel)) return;
     _recents
       ..remove(channel.key)
       ..insert(0, channel.key);
@@ -487,7 +607,7 @@ class Catalog extends ChangeNotifier {
 
   /// Chaînes du même pays et de la même catégorie principale.
   List<Channel> similarTo(Channel channel, {int limit = 40}) => [
-    for (final other in _playlist?.channels ?? const <Channel>[])
+    for (final other in _channels)
       if (other.key != channel.key &&
           other.country == channel.country &&
           (channel.categories.isEmpty ||

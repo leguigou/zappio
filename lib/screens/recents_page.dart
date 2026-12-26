@@ -6,17 +6,19 @@ import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 
 /// Les dernières chaînes regardées.
-class RecentsTab extends StatelessWidget {
-  const RecentsTab({
+class RecentsPage extends StatelessWidget {
+  const RecentsPage({
     super.key,
     required this.catalog,
     required this.current,
     required this.onPlay,
+    required this.onBack,
   });
 
   final Catalog catalog;
   final Channel? current;
   final ValueChanged<Channel> onPlay;
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -25,14 +27,30 @@ class RecentsTab extends StatelessWidget {
       bottom: false,
       child: Column(
         children: [
-          TabTitle(
-            'Récents',
-            action: channels.isEmpty
-                ? null
-                : TextButton(
-                    onPressed: catalog.clearRecents,
-                    child: const Text('Effacer'),
+          Row(
+            children: [
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: 'Retour',
+                iconSize: 26,
+                icon: const Icon(Icons.arrow_back),
+                onPressed: onBack,
+              ),
+              Expanded(
+                child: Transform.translate(
+                  offset: const Offset(-12, 0),
+                  child: TabTitle(
+                    'Récentes',
+                    action: channels.isEmpty
+                        ? null
+                        : TextButton(
+                            onPressed: catalog.clearRecents,
+                            child: const Text('Effacer'),
+                          ),
                   ),
+                ),
+              ),
+            ],
           ),
           Expanded(
             child: channels.isEmpty

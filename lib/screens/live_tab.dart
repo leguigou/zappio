@@ -4,6 +4,7 @@ import '../models/channel.dart';
 import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
+import '../services/playlist_repository.dart';
 import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
@@ -11,6 +12,7 @@ import '../widgets/channel_widgets.dart';
 import '../widgets/update_card.dart';
 import 'group_editor.dart';
 import 'settings_screen.dart';
+import 'videos_tab.dart';
 
 /// Accueil : les favoris en grille, filtrables par groupe, puis ce qui passe
 /// en ce moment sur les autres chaînes.
@@ -21,6 +23,8 @@ class LiveTab extends StatefulWidget {
     required this.updates,
     required this.onPlay,
     required this.onExplore,
+    required this.onShowVideos,
+    required this.onShowRecents,
     required this.onEditFavorites,
   });
 
@@ -28,6 +32,8 @@ class LiveTab extends StatefulWidget {
   final Updates updates;
   final ValueChanged<Channel> onPlay;
   final VoidCallback onExplore;
+  final ValueChanged<PlaylistSource> onShowVideos;
+  final VoidCallback onShowRecents;
   final VoidCallback onEditFavorites;
 
   @override
@@ -47,14 +53,15 @@ class _LiveTabState extends State<LiveTab> {
     final catalog = widget.catalog;
     // Le groupe affiché a pu être supprimé entre-temps.
     final group = catalog.groups.contains(_group) ? _group : null;
-    final channels = catalog.favorites(group: group);
+    final channels = catalog.favoriteChannels(group: group);
+    final recents = catalog.recents;
     final guide = GuideScope.of(context);
     final airing = group != null
         ? const <Channel>[]
         : [
             for (final channel in AvailabilityScope.of(
               context,
-            ).shown(guide.covered(catalog.playlist!.channels)))
+            ).shown(guide.covered(catalog.channels)))
               if (!catalog.isFavorite(channel) &&
                   guide.current(channel) != null)
                 channel,
@@ -82,12 +89,17 @@ class _LiveTabState extends State<LiveTab> {
                         catalog,
                         widget.updates,
                         onExplore: widget.onExplore,
+                        onShowVideos: widget.onShowVideos,
                       ),
                     ),
                   ],
                 ),
               ),
               UpdateCard(updates: widget.updates),
+              if (recents.isNotEmpty) ...[
+                SectionTitle('Récentes', onSeeAll: widget.onShowRecents),
+                _RecentRow(channels: recents, onPlay: widget.onPlay),
+              ],
               TabTitle(
                 'Mes favoris',
                 action: IconButton(
@@ -210,4 +222,46 @@ class _LiveTabState extends State<LiveTab> {
             child: const Text('Choisir des chaînes'),
           ),
         );
+}
+
+/// Logos des dernières chaînes regardées, à relancer d'un appui.
+class _RecentRow extends StatelessWidget {
+  const _RecentRow({required this.channels, required this.onPlay});
+
+  static const _size = 76.0;
+
+  final List<Channel> channels;
+  final ValueChanged<Channel> onPlay;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: _size,
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      itemCount: channels.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 10),
+      itemBuilder: (_, index) {
+        final channel = channels[index];
+        return Semantics(
+          button: true,
+          label: channel.name,
+          excludeSemantics: true,
+          child: Material(
+            color: ZColors.surface,
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => onPlay(channel),
+              child: Container(
+                width: _size,
+                padding: const EdgeInsets.all(10),
+                child: ChannelLogo(channel: channel, width: _size - 20),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }

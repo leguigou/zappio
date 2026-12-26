@@ -46,6 +46,9 @@ class PlayerSession extends ChangeNotifier {
     this.isRecorded,
     this.savedPosition,
     this.onPosition,
+    this.onVideo,
+    this.onWatched,
+    this.nextOf,
   });
 
   /// Appelé à chaque nouvelle chaîne lancée.
@@ -62,6 +65,15 @@ class PlayerSession extends ChangeNotifier {
   /// Où une vidéo avait été arrêtée, et où elle en est. `null` : au début.
   final Duration? Function(Channel channel)? savedPosition;
   final void Function(Channel channel, Duration? position)? onPosition;
+
+  /// [channel] est une vidéo de cette durée.
+  final void Function(Channel channel, Duration duration)? onVideo;
+
+  /// La vidéo a été vue jusqu'au bout, ou presque.
+  final void Function(Channel channel)? onWatched;
+
+  /// L'épisode à enchaîner.
+  final Channel? Function(Channel channel)? nextOf;
 
   /// Prépare la copie d'un direct pendant une pause. Sans elle, la lecture
   /// reprend au direct.
@@ -110,6 +122,13 @@ class PlayerSession extends ChangeNotifier {
   /// Trop peu vu, ou presque fini : rien à reprendre.
   static const _edge = Duration(seconds: 30);
 
+  /// Part de la fin, souvent un générique, que l'on peut quitter en ayant vu
+  /// la vidéo.
+  static const _creditsShare = 0.03;
+
+  /// L'épisode suivant est annoncé juste avant la fin.
+  static const _nextNotice = Duration(seconds: 10);
+
   /// VLC s'arrête parfois un peu avant la durée annoncée.
   static const _endMargin = Duration(seconds: 15);
 
@@ -154,6 +173,10 @@ class PlayerSession extends ChangeNotifier {
   bool _recorded = false;
   bool _canSeek = false;
   bool _finished = false;
+
+  /// L’enchaînement a été refusé pour cette vidéo.
+  bool _nextRefused = false;
+  bool _reported = false;
   Duration _duration = Duration.zero;
 
   /// Où la vidéo avait été arrêtée la dernière fois.
@@ -219,6 +242,26 @@ class PlayerSession extends ChangeNotifier {
   /// Le serveur permet de se déplacer dans la vidéo.
   bool get canSeek => isVideo && _canSeek && _controller != null;
 
+  /// Épisode sur le point de s'enchaîner, ou `null`.
+  Channel? get next =>
+      _nextRefused || !isVideo || _duration < _nextNotice * 3 || !_nearEnd
+      ? null
+      : nextOf?.call(_channel!);
+  bool get _nearEnd => _duration - _lastPosition <= _nextNotice;
+
+  /// Secondes avant cet enchaînement.
+  int get nextIn => max(1, (_duration - _lastPosition).inSeconds);
+
+  /// Lance tout de suite l'épisode annoncé.
+  void playNext() {
+    if (next case final next?) open(next, keepSize: true);
+  }
+
+  void refuseNext() {
+    _nextRefused = true;
+    notifyListeners();
+  }
+
   /// La vidéo a été lue jusqu'au bout.
   bool get isFinished => _finished;
 
@@ -247,11 +290,18 @@ class PlayerSession extends ChangeNotifier {
         : 16 / 9;
   }
 
-  void open(Channel channel) {
-    if (channel.key != _channel?.key || _failure != null || _finished) {
+  void open(Channel channel, {bool fromStart = false, bool keepSize = false}) {
+    if (channel.key != _channel?.key ||
+        _failure != null ||
+        _finished ||
+        fromStart) {
       _savePosition();
       _forgetVideo();
-      _resumeAt = savedPosition?.call(channel) ?? Duration.zero;
+      _recorded = channel.isVideo;
+      _resumeAt = fromStart
+          ? Duration.zero
+          : savedPosition?.call(channel) ?? Duration.zero;
+      _lastPosition = _resumeAt;
       _channel = channel;
       _pinned = null;
       _broken.clear();
@@ -261,7 +311,7 @@ class PlayerSession extends ChangeNotifier {
       }
       onOpened(channel);
     }
-    if (_mode == PlayerMode.mini) _mode = PlayerMode.expanded;
+    if (_mode == PlayerMode.mini && !keepSize) _mode = PlayerMode.expanded;
     notifyListeners();
   }
 
@@ -353,6 +403,7 @@ class PlayerSession extends ChangeNotifier {
     // L'attente qui suit n'est pas une coupure.
     _progressed = false;
     _still = 0;
+    _nextRefused = false;
     unawaited(_controller!.seekTo(target));
     _savePosition();
     notifyListeners();
@@ -369,16 +420,18 @@ class PlayerSession extends ChangeNotifier {
 
   void _savePosition() {
     if (!isVideo || _finished) return;
+    final left = _duration - _lastPosition;
+    final nearEnd = left < _edge || left < _duration * _creditsShare;
+    // Une vidéo très courte est « presque finie » dès le début.
+    if (nearEnd && _duration >= _edge * 2) onWatched?.call(_channel!);
     onPosition?.call(
       _channel!,
-      _lastPosition < _edge || _duration - _lastPosition < _edge
-          ? null
-          : _lastPosition,
+      _lastPosition < _edge || nearEnd ? null : _lastPosition,
     );
   }
 
   void _forgetVideo() {
-    _recorded = _canSeek = _finished = false;
+    _recorded = _canSeek = _finished = _nextRefused = false;
     _duration = Duration.zero;
   }
 
@@ -501,7 +554,9 @@ class PlayerSession extends ChangeNotifier {
       'Ouverture : ${source.name} ${source.url} (${_effective.name})',
     );
     _openFrom(source.url, from);
-    if (isRecorded != null) unawaited(_checkRecorded(source));
+    if (isRecorded != null && !_channel!.isVideo) {
+      unawaited(_checkRecorded(source));
+    }
     if (findPicture != null && source.url.path.endsWith('.m3u8')) {
       unawaited(_checkPicture(source));
     }
@@ -530,8 +585,15 @@ class PlayerSession extends ChangeNotifier {
     if (recorded) {
       journal.add('Vidéo enregistrée');
       _dropShift();
+      _reportVideo();
     }
     notifyListeners();
+  }
+
+  void _reportVideo() {
+    if (_reported || !isVideo) return;
+    _reported = true;
+    onVideo?.call(_channel!, _duration);
   }
 
   /// Pendant que la chaîne démarre, pour ne pas la retarder.
@@ -558,6 +620,7 @@ class PlayerSession extends ChangeNotifier {
 
   void _open(String url, List<String> options) {
     _started = _progressed = _canUpgrade = _canSeek = _finished = false;
+    _reported = false;
     _duration = Duration.zero;
     _failure = null;
     _lastShown = null;
@@ -571,7 +634,7 @@ class PlayerSession extends ChangeNotifier {
     )..addListener(_onPlayerChanged);
     _startTimer = Timer(
       _hasSpare && !_delayed ? switchTimeout : startTimeout,
-      () => _fail('La chaîne ne répond pas.'),
+      () => _fail('La $kind ne répond pas.'),
     );
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     unawaited(WakelockPlus.enable());
@@ -593,7 +656,7 @@ class PlayerSession extends ChangeNotifier {
       _liveLost = true;
       return;
     }
-    if (value.hasError) return _fail('Cette chaîne est indisponible.');
+    if (value.hasError) return _fail('Cette $kind est indisponible.');
     if (value.isEnded) {
       final left = _duration - _lastPosition;
       if (isVideo && left < _endMargin) return _finish();
@@ -606,6 +669,7 @@ class PlayerSession extends ChangeNotifier {
       if (!_delayed) onStarted?.call(_channel!);
       if (_muted) _applyVolume();
     }
+    _reportVideo();
     // VLC signale la position plusieurs fois par seconde : on ne redessine
     // que si quelque chose de visible a changé.
     final shown = (_started, value.isPlaying, value.size, isVideo);
@@ -614,13 +678,16 @@ class PlayerSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Surveille la fluidité, chaque seconde. Sur Android, le plugin ne signale
-  /// pas les coupures : on les reconnaît à la position qui n'avance plus.
   void _finish() {
+    final next = _nextRefused || _duration < _nextNotice * 3
+        ? null
+        : nextOf?.call(_channel!);
+    onWatched?.call(_channel!);
     _finished = true;
     _still = 0;
     _canUpgrade = false;
     onPosition?.call(_channel!, null);
+    if (next != null) return open(next, keepSize: true);
     _release();
     unawaited(WakelockPlus.disable());
     notifyListeners();
@@ -639,6 +706,8 @@ class PlayerSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Surveille la fluidité, chaque seconde. Sur Android, le plugin ne signale
+  /// pas les coupures : on les reconnaît à la position qui n'avance plus.
   void _tick() {
     if (_shift != null && !isPlaying) {
       _behind++;
@@ -667,7 +736,7 @@ class PlayerSession extends ChangeNotifier {
           _stable >= _upgradeAfter &&
           _nextCeiling(up: true) != null;
       if (offer) _canUpgrade = true;
-      if (offer || wasStalled) notifyListeners();
+      if (offer || wasStalled || isVideo && _nearEnd) notifyListeners();
       return;
     }
     // Certains flux n'indiquent jamais de position : rien à en déduire.
@@ -710,6 +779,9 @@ class PlayerSession extends ChangeNotifier {
     });
   }
 
+  /// « vidéo » ou « chaîne », pour les messages.
+  String get kind => _recorded ? 'vidéo' : 'chaîne';
+
   void _fail(String message) {
     if (_failure != null) return;
     journal.add('Échec : $message');
@@ -718,7 +790,7 @@ class PlayerSession extends ChangeNotifier {
     _broken.add(_source!);
     if (_hasSpare) {
       _restart();
-      _setNotice('Essai d’une autre version de la chaîne');
+      _setNotice('Essai d’une autre version de la $kind');
     } else {
       _failure = message;
       // Une version choisie à la main ne dit rien des autres.

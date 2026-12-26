@@ -87,7 +87,7 @@ class _ProgrammeTabState extends State<ProgrammeTab> {
   @override
   Widget build(BuildContext context) {
     final guide = GuideScope.of(context);
-    final covered = guide.covered(widget.catalog.playlist!.channels);
+    final covered = guide.covered(widget.catalog.channels);
     final channels = [
       ...covered.where(widget.catalog.isFavorite),
       ...AvailabilityScope.of(context)

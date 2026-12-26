@@ -9,6 +9,7 @@ import '../services/guide.dart';
 import '../services/picture_check.dart';
 import '../services/picture_in_picture.dart';
 import '../services/player_session.dart';
+import '../services/playlist_repository.dart';
 import '../services/time_shift.dart';
 import '../services/updates.dart';
 import '../services/video_check.dart';
@@ -21,9 +22,21 @@ import 'live_tab.dart';
 import 'player_panel.dart';
 import 'playlist_actions.dart';
 import 'programme_tab.dart';
-import 'recents_tab.dart';
+import 'recents_page.dart';
+import 'videos_tab.dart';
 
-enum _Tab { live, programme, explore, favorites, recents }
+enum _Tab {
+  live('Direct', Icons.live_tv),
+  programme('Guide', Icons.calendar_month_outlined),
+  channels('Chaînes', Icons.explore_outlined),
+  videos('Vidéos', Icons.video_library_outlined),
+  favorites('Favoris', Icons.favorite_border);
+
+  const _Tab(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
 
 /// Ossature de l'application : onglets, navigation et lecteur par-dessus.
 class Shell extends StatefulWidget {
@@ -56,6 +69,9 @@ class _ShellState extends State<Shell> {
     isRecorded: isRecorded,
     savedPosition: _catalog.positionOf,
     onPosition: _catalog.savePosition,
+    onVideo: _catalog.saveDuration,
+    onWatched: _catalog.addWatched,
+    nextOf: (video) => _catalog.library.next(video)?.video,
     newTimeShift: (source, height) =>
         TimeShift(source: source, height: height, directory: _pauses),
   );
@@ -65,7 +81,11 @@ class _ShellState extends State<Shell> {
   late final PictureInPicture _pip;
   late final AppLifecycleListener _lifecycle;
   final _searchFocus = FocusNode();
+  final _videos = GlobalKey<NavigatorState>();
   _Tab _tab = _Tab.live;
+
+  /// La liste des chaînes récentes remplace l'accueil.
+  bool _showsRecents = false;
 
   Catalog get _catalog => widget.catalog;
 
@@ -124,16 +144,30 @@ class _ShellState extends State<Shell> {
   void _goTo(_Tab tab) {
     _searchFocus.unfocus();
     _session.setMode(PlayerMode.mini);
-    setState(() => _tab = tab);
+    setState(() {
+      _tab = tab;
+      _showsRecents = false;
+    });
   }
 
-  void _play(Channel channel) {
-    _searchFocus.unfocus();
-    _session.open(channel);
+  void _play(Channel channel, {bool fromStart = false}) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _session.open(channel, fromStart: fromStart);
+  }
+
+  void _showVideos(PlaylistSource source) {
+    _goTo(_Tab.videos);
+    VideosTab.showVideos(
+      _videos.currentState!,
+      _catalog,
+      _play,
+      title: source.label,
+      videos: () => _catalog.videosOf(source),
+    );
   }
 
   void _search() {
-    _goTo(_Tab.explore);
+    _goTo(_Tab.channels);
     _searchFocus.requestFocus();
   }
 
@@ -143,6 +177,9 @@ class _ShellState extends State<Shell> {
       _session.setMode(PlayerMode.expanded);
     } else if (_session.mode == PlayerMode.expanded) {
       _session.setMode(PlayerMode.mini);
+    } else if (_tab == _Tab.videos &&
+        (_videos.currentState?.canPop() ?? false)) {
+      _videos.currentState!.pop();
     } else {
       _goTo(_Tab.live);
     }
@@ -154,11 +191,20 @@ class _ShellState extends State<Shell> {
     builder: (context, _) {
       if (_catalog.playlist == null) return _Welcome(catalog: _catalog);
       final current = _session.channel;
+      // Sans vidéo, l'onglet n'aurait rien à montrer.
+      final tabs = [
+        for (final tab in _Tab.values)
+          if (tab != _Tab.videos || _catalog.library.videos.isNotEmpty) tab,
+      ];
+      if (!tabs.contains(_tab)) _tab = _Tab.live;
       final fullscreen =
           _session.mode == PlayerMode.fullscreen || _session.inPictureInPicture;
       final showsMini = current != null && _session.mode == PlayerMode.mini;
       return PopScope(
-        canPop: _session.mode == PlayerMode.mini && _tab == _Tab.live,
+        canPop:
+            _session.mode == PlayerMode.mini &&
+            _tab == _Tab.live &&
+            !_showsRecents,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _back();
         },
@@ -174,13 +220,24 @@ class _ShellState extends State<Shell> {
                 child: IndexedStack(
                   index: _tab.index,
                   children: [
-                    LiveTab(
-                      catalog: _catalog,
-                      updates: widget.updates,
-                      onPlay: _play,
-                      onExplore: () => _goTo(_Tab.explore),
-                      onEditFavorites: () => _goTo(_Tab.favorites),
-                    ),
+                    if (_showsRecents)
+                      RecentsPage(
+                        catalog: _catalog,
+                        current: current,
+                        onPlay: _play,
+                        onBack: _back,
+                      )
+                    else
+                      LiveTab(
+                        catalog: _catalog,
+                        updates: widget.updates,
+                        onPlay: _play,
+                        onExplore: () => _goTo(_Tab.channels),
+                        onShowVideos: _showVideos,
+                        onShowRecents: () =>
+                            setState(() => _showsRecents = true),
+                        onEditFavorites: () => _goTo(_Tab.favorites),
+                      ),
                     // Recréé à chaque ouverture, pour revenir à maintenant.
                     if (_tab == _Tab.programme)
                       ProgrammeTab(catalog: _catalog, onPlay: _play)
@@ -192,12 +249,15 @@ class _ShellState extends State<Shell> {
                       searchFocus: _searchFocus,
                       onPlay: _play,
                     ),
+                    if (tabs.contains(_Tab.videos))
+                      VideosTab(
+                        catalog: _catalog,
+                        navigator: _videos,
+                        onPlay: _play,
+                      )
+                    else
+                      const SizedBox.shrink(),
                     FavoritesTab(
-                      catalog: _catalog,
-                      current: current,
-                      onPlay: _play,
-                    ),
-                    RecentsTab(
                       catalog: _catalog,
                       current: current,
                       onPlay: _play,
@@ -232,29 +292,14 @@ class _ShellState extends State<Shell> {
                   ),
                   child: NavigationBar(
                     height: 68,
-                    selectedIndex: _tab.index,
-                    onDestinationSelected: (i) => _goTo(_Tab.values[i]),
-                    destinations: const [
-                      NavigationDestination(
-                        icon: Icon(Icons.live_tv),
-                        label: 'Direct',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.calendar_month_outlined),
-                        label: 'Guide',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.explore_outlined),
-                        label: 'Explorer',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.favorite_border),
-                        label: 'Favoris',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.history),
-                        label: 'Récents',
-                      ),
+                    selectedIndex: tabs.indexOf(_tab),
+                    onDestinationSelected: (i) => _goTo(tabs[i]),
+                    destinations: [
+                      for (final tab in tabs)
+                        NavigationDestination(
+                          icon: Icon(tab.icon),
+                          label: tab.label,
+                        ),
                     ],
                   ),
                 ),

@@ -28,7 +28,7 @@ Future<void> editGroup(BuildContext context, Catalog catalog, String group) {
       child: ListenableBuilder(
         listenable: catalog,
         builder: (context, _) {
-          final favorites = catalog.favorites();
+          final favorites = catalog.favoriteChannels();
           return Column(
             children: [
               Padding(

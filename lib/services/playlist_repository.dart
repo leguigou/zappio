@@ -38,6 +38,7 @@ class PlaylistSource {
     this.updatedAt,
     this.enabled = true,
     this.count = 0,
+    this.videos = 0,
   });
 
   PlaylistSource.fromJson(Map<String, dynamic> json)
@@ -52,7 +53,8 @@ class PlaylistSource {
         _ => null,
       },
       enabled = json['enabled'] as bool,
-      count = json['count'] as int;
+      count = json['count'] as int,
+      videos = json['videos'] as int? ?? 0;
 
   final int id;
 
@@ -66,14 +68,16 @@ class PlaylistSource {
   final DateTime? updatedAt;
   final bool enabled;
 
-  /// Nombre de chaînes, avant réunion avec les autres sources.
+  /// Nombre de chaînes et de vidéos, avant réunion avec les autres sources.
   final int count;
+  final int videos;
 
   PlaylistSource copyWith({
     String? label,
     DateTime? updatedAt,
     bool? enabled,
     int? count,
+    int? videos,
   }) => PlaylistSource(
     id: id,
     url: url,
@@ -81,6 +85,7 @@ class PlaylistSource {
     updatedAt: updatedAt ?? this.updatedAt,
     enabled: enabled ?? this.enabled,
     count: count ?? this.count,
+    videos: videos ?? this.videos,
   );
 
   Map<String, dynamic> toJson() => {
@@ -90,11 +95,12 @@ class PlaylistSource {
     'date': updatedAt?.millisecondsSinceEpoch,
     'enabled': enabled,
     'count': count,
+    'videos': videos,
   };
 }
 
 /// Une playlist reçue, déjà vérifiée.
-typedef Received = ({List<int> bytes, int count});
+typedef Received = ({List<int> bytes, int count, int videos});
 
 /// Télécharge ou lit les playlists et les garde sur l'appareil, pour que
 /// l'application redémarre sans réseau.
@@ -118,7 +124,10 @@ class PlaylistRepository {
   static const _qualityKey = 'quality';
   static const _debugKey = 'debug';
   static const _positionsKey = 'positions';
+  static const _durationsKey = 'durations';
+  static const _watchedKey = 'watched';
   static const _maxPositions = 200;
+  static const _maxVideos = 2000;
   static const _timeout = Duration(seconds: 60);
 
   File _file(int id) => File('${directory.path}/sources/$id.m3u');
@@ -195,24 +204,46 @@ class PlaylistRepository {
   Future<void> saveRecents(List<String> keys) =>
       preferences.setStringList(_recentsKey, keys);
 
-  /// Où chaque vidéo a été arrêtée, en secondes, la plus récente à la fin.
-  Map<String, int> get _positions =>
-      (jsonDecode(preferences.getString(_positionsKey) ?? '{}') as Map)
-          .cast<String, int>();
+  /// Où chaque vidéo a été arrêtée, la plus récente à la fin.
+  Map<String, Duration> get positions => _readTimes(_positionsKey);
 
-  Duration? positionOf(String key) => switch (_positions[key]) {
-    final seconds? => Duration(seconds: seconds),
-    null => null,
+  Future<void> savePositions(Map<String, Duration> positions) =>
+      _saveTimes(_positionsKey, positions, _maxPositions);
+
+  /// Durée des vidéos déjà lancées.
+  Map<String, Duration> get durations => _readTimes(_durationsKey);
+
+  Future<void> saveDurations(Map<String, Duration> durations) =>
+      _saveTimes(_durationsKey, durations, _maxVideos);
+
+  /// Clés des vidéos vues jusqu'au bout, la plus récente à la fin.
+  List<String> get watched => [...?preferences.getStringList(_watchedKey)];
+
+  Future<void> saveWatched(List<String> keys) {
+    if (keys.length > _maxVideos) {
+      keys.removeRange(0, keys.length - _maxVideos);
+    }
+    return preferences.setStringList(_watchedKey, keys);
+  }
+
+  Map<String, Duration> _readTimes(String key) => {
+    for (final MapEntry(:key, :value)
+        in (jsonDecode(preferences.getString(key) ?? '{}') as Map).entries)
+      key as String: Duration(seconds: value as int),
   };
 
-  Future<void> savePosition(String key, Duration? position) async {
-    final positions = _positions;
-    if (positions.remove(key) == null && position == null) return;
-    if (position != null) positions[key] = position.inSeconds;
-    while (positions.length > _maxPositions) {
-      positions.remove(positions.keys.first);
+  /// Oublie les plus anciennes au-delà de [max].
+  Future<void> _saveTimes(String key, Map<String, Duration> times, int max) {
+    while (times.length > max) {
+      times.remove(times.keys.first);
     }
-    await preferences.setString(_positionsKey, jsonEncode(positions));
+    return preferences.setString(
+      key,
+      jsonEncode({
+        for (final MapEntry(:key, :value) in times.entries)
+          key: value.inSeconds,
+      }),
+    );
   }
 
   StreamQuality get quality =>
@@ -250,10 +281,12 @@ class PlaylistRepository {
   /// écraser une copie qui marche.
   Future<Received> check(List<int> bytes, {Uri? url}) async {
     try {
-      final count = await Isolate.run(
-        () => parseM3u(decodePlaylist(bytes), source: url).length,
-      );
-      return (bytes: bytes, count: count);
+      final (count, videos) = await Isolate.run(() {
+        final channels = parseM3u(decodePlaylist(bytes), source: url);
+        final videos = channels.where((c) => c.isVideo).length;
+        return (channels.length - videos, videos);
+      });
+      return (bytes: bytes, count: count, videos: videos);
     } on M3uFormatException catch (e) {
       throw PlaylistException(e.message);
     }

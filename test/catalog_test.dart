@@ -275,6 +275,65 @@ void main() {
     expect(catalog.recents, [info, kids]);
   });
 
+  test('sépare les vidéos des chaînes et suit leur avancement', () async {
+    answer = () => http.Response.bytes(
+      utf8.encode('''
+#EXTM3U
+#EXTINF:-1 tvg-id="Tele.fr" ,Télé
+https://example.invalid/1.m3u8
+#EXTINF:-1 tvg-id="Boucle.fr",Boucle
+https://example.invalid/boucle.mp4
+#EXTINF:600 group-title="Films",Télé
+https://example.invalid/film.mp4
+#EXTINF:-1 type="video" group-title="Films",Clip
+https://example.invalid/clip.m3u8
+#EXTINF:-1 type="live",Webcam
+https://example.invalid/webcam.mp4
+#EXTINF:-1,Mystère
+https://example.invalid/mystere.m3u8
+'''),
+      200,
+    );
+    final catalog = await newCatalog();
+    await catalog.importUrl('https://example.invalid/list.m3u');
+    List<String> videos(Catalog c) => [
+      for (final v in c.library.videos) v.name,
+    ];
+    expect(names(catalog), ['Télé', 'Boucle', 'Webcam', 'Mystère']);
+    expect(videos(catalog), ['Télé', 'Clip']);
+    expect(catalog.sources.single.count, 4);
+    expect(catalog.sources.single.videos, 2);
+
+    final [film, clip] = catalog.library.videos;
+    expect(catalog.durationOf(film), const Duration(minutes: 10));
+    await catalog.savePosition(film, const Duration(minutes: 5));
+    expect(catalog.progressOf(film), 0.5);
+    await catalog.addRecent(film);
+    expect(catalog.recents, isEmpty);
+    await catalog.savePosition(clip, const Duration(minutes: 1));
+    expect(catalog.inProgress, [clip, film]);
+    await catalog.savePosition(clip, null);
+    await catalog.addWatched(clip);
+
+    // La lecture révèle une vidéo ; une chaîne identifiée reste une chaîne.
+    await catalog.saveDuration(
+      catalog.visible.last,
+      const Duration(minutes: 3),
+    );
+    await catalog.saveDuration(
+      catalog.visible.first,
+      const Duration(minutes: 3),
+    );
+    expect(names(catalog), ['Télé', 'Boucle', 'Webcam']);
+    expect(videos(catalog), ['Télé', 'Clip', 'Mystère']);
+
+    final restarted = await newCatalog();
+    await restarted.restore();
+    expect(videos(restarted), ['Télé', 'Clip', 'Mystère']);
+    expect(restarted.inProgress.single.name, 'Télé');
+    expect(restarted.isWatched(restarted.library.videos[1]), isTrue);
+  });
+
   test('un import raté garde la playlist précédente', () async {
     final catalog = await newCatalog();
     await catalog.importUrl('https://example.invalid/list.m3u');

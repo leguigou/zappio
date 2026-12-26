@@ -107,7 +107,7 @@ class _ExploreTabState extends State<ExploreTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const TabTitle('Explorer'),
+          const TabTitle('Chaînes'),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: TextField(

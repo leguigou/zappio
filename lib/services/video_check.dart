@@ -7,7 +7,13 @@ import 'hls.dart';
 
 const _timeout = Duration(seconds: 10);
 const _maxPlaylist = 4 * 1024 * 1024;
-const _files = {'mp4', 'm4v', 'mkv', 'avi', 'mov', 'webm', 'mp3', 'm4a'};
+const _videos = {'mp4', 'm4v', 'mkv', 'avi', 'mov', 'webm', 'wmv', 'mpg'};
+const _sounds = {'mp3', 'm4a'};
+
+String _extension(Uri url) => url.path.split('.').last.toLowerCase();
+
+/// L'adresse est celle d'un fichier vidéo.
+bool hasVideoExtension(Uri url) => _videos.contains(_extension(url));
 
 /// [source] est une vidéo enregistrée, avec un début et une fin, et non un
 /// direct. Dans le doute, c'est un direct.
@@ -16,8 +22,7 @@ const _files = {'mp4', 'm4v', 'mkv', 'avi', 'mov', 'webm', 'mp3', 'm4a'};
 /// dernières minutes gardées par le serveur.
 Future<bool> isRecorded(StreamSource source, {http.Client? client}) async {
   final url = source.url;
-  final extension = url.path.split('.').last.toLowerCase();
-  if (_files.contains(extension)) return true;
+  if (hasVideoExtension(url) || _sounds.contains(_extension(url))) return true;
   if (!url.isScheme('http') && !url.isScheme('https')) return false;
   final web = client ?? http.Client();
   try {

@@ -48,6 +48,8 @@ class Channel {
     this.categories = const [],
     this.aliases = const [],
     this.origins = const {},
+    this.isVideo = false,
+    this.duration,
   });
 
   final String name;
@@ -65,6 +67,12 @@ class Channel {
   /// Sources de l'utilisateur où figure la chaîne.
   final Set<int> origins;
 
+  /// Une vidéo enregistrée, à ranger dans la bibliothèque.
+  final bool isVideo;
+
+  /// Durée annoncée par la playlist, pour une vidéo.
+  final Duration? duration;
+
   Channel copyWith({
     String? name,
     List<StreamSource>? sources,
@@ -72,6 +80,7 @@ class Channel {
     Uri? logo,
     List<String>? aliases,
     Set<int>? origins,
+    bool? isVideo,
   }) => Channel(
     name: name ?? this.name,
     sources: sources ?? this.sources,
@@ -80,15 +89,21 @@ class Channel {
     categories: categories,
     aliases: aliases ?? this.aliases,
     origins: origins ?? this.origins,
+    isVideo: isVideo ?? this.isVideo,
+    duration: duration,
   );
 
   /// Clé des favoris. L'URL d'une chaîne change souvent, son identifiant non :
-  /// on ne se rabat sur l'URL que faute d'identifiant.
-  String get key => tvgId.isEmpty ? sources.first.url.toString() : tvgId;
+  /// on ne se rabat sur l'URL que faute d'identifiant. Celui d'une vidéo n'est
+  /// pas fiable : une série entière peut avoir le même.
+  String get key =>
+      tvgId.isEmpty || isVideo ? sources.first.url.toString() : tvgId;
 
   /// Code pays ISO en minuscules. iptv-org l'encode dans l'identifiant :
   /// « 6ter.fr@SD » donne « fr ».
-  String? get country =>
+  String? get country => countryOf(tvgId);
+
+  static String? countryOf(String tvgId) =>
       _countryPattern.firstMatch(tvgId)?.group(1)!.toLowerCase();
 
   static final _countryPattern = RegExp(r'\.([A-Za-z]{2})(?:@.*)?$');

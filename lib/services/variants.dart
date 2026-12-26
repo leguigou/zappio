@@ -58,19 +58,46 @@ List<Channel> groupVariants(List<Channel> channels) {
   for (final channel in channels) {
     groups.putIfAbsent(_groupKey(channel), () => []).add(channel);
   }
-  return [for (final group in groups.values) _merge(group)];
+  return [
+    for (final group in groups.values)
+      if (_areVersions(group)) _merge(group) else ..._byAddress(group),
+  ];
+}
+
+/// Deux vidéos peuvent porter le même titre. Ce sont deux versions de la même
+/// seulement si leurs qualités annoncées diffèrent.
+bool _areVersions(List<Channel> group) {
+  if (!group.first.isVideo) return true;
+  final heights = <int>{};
+  final urls = {
+    for (final c in group)
+      for (final s in c.sources) s.url: s,
+  };
+  return urls.length == 1 ||
+      urls.values.every((s) => s.height != null && heights.add(s.height!));
+}
+
+Iterable<Channel> _byAddress(List<Channel> group) {
+  final groups = <String, List<Channel>>{};
+  for (final channel in group) {
+    groups.putIfAbsent(channel.key, () => []).add(channel);
+  }
+  return groups.values.map(_merge);
 }
 
 String _groupKey(Channel channel) {
   final name = normalize(splitQuality(channel.name).name);
-  final id = channel.tvgId.split('@').first.toLowerCase();
+  final id = channel.isVideo
+      ? ''
+      : channel.tvgId.split('@').first.toLowerCase();
   if (id.isNotEmpty) return '${id.replaceFirst(_idMention, '')}\n$name';
   // Sans identifiant, deux pays peuvent avoir une chaîne du même nom : on
   // exige aussi la même catégorie, « FR | HD » et « FR | SD » se valant.
   final categories = {
     for (final category in channel.categories) splitQuality(category).name,
   };
-  return '\n$name\n${normalize(categories.join(';'))}';
+  final kind = channel.isVideo ? 'vidéo' : '';
+  return '$kind\n$name\n${normalize(categories.join(';'))}';
 }
 
 Channel _merge(List<Channel> group) {
@@ -96,6 +123,8 @@ Channel _merge(List<Channel> group) {
     categories: {for (final c in group) ...c.categories}.toList(),
     sources: [for (final (_, source) in sources) source],
     origins: {for (final c in group) ...c.origins},
+    isVideo: first.isVideo,
+    duration: group.map((c) => c.duration).nonNulls.firstOrNull,
     aliases: {
       ...first.aliases,
       for (final c in group.skip(1)) ...[c.key, ...c.aliases],

@@ -11,6 +11,7 @@ Future<void> showSource(
   Catalog catalog,
   PlaylistSource source, {
   required VoidCallback onExplore,
+  required VoidCallback onShowVideos,
 }) async {
   final action = await showModalBottomSheet<Future<void> Function()>(
     context: context,
@@ -30,7 +31,7 @@ Future<void> showSource(
               style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
             ),
           ),
-          if (source.enabled)
+          if (source.enabled && catalog.channelsOf(source) > 0)
             ListTile(
               leading: const Icon(Icons.explore_outlined),
               title: const Text('Voir ses chaînes'),
@@ -38,6 +39,12 @@ Future<void> showSource(
                 catalog.showSource(source);
                 onExplore();
               }),
+            ),
+          if (source.enabled && catalog.videosOf(source).isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.video_library_outlined),
+              title: const Text('Voir ses vidéos'),
+              onTap: () => Navigator.pop(sheet, () async => onShowVideos()),
             ),
           if (catalog.sources.first.id != source.id)
             ListTile(
@@ -88,7 +95,7 @@ class _RemoveDialog extends StatelessWidget {
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Supprimer cette source ?'),
     content: Text(
-      '« $label » et ses chaînes seront retirées. Vos favoris reviendront si '
+      '« $label » et son contenu seront retirés. Vos favoris reviendront si '
       'vous la remettez.',
     ),
     actions: [

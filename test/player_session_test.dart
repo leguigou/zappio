@@ -525,6 +525,103 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('épisodes : enchaînement, refus et reprise du début', (
+    tester,
+  ) async {
+    Channel episode(int n) => Channel(
+      name: 'Lune S01E0$n',
+      isVideo: true,
+      sources: [
+        StreamSource(
+          name: 'Lune',
+          url: Uri.parse('https://example.invalid/$n.mp4'),
+        ),
+      ],
+    );
+    final [one, two, three] = [episode(1), episode(2), episode(3)];
+    final watched = <String>[];
+    final positions = {two.key: const Duration(minutes: 5)};
+    final session = PlayerSession(
+      onOpened: (_) {},
+      savedPosition: (video) => positions[video.key],
+      onWatched: (video) => watched.add(video.name),
+      nextOf: (video) => switch (video.name) {
+        'Lune S01E01' => two,
+        'Lune S01E02' => three,
+        _ => null,
+      },
+    );
+    addTearDown(session.dispose);
+    Widget view() => Directionality(
+      textDirection: TextDirection.ltr,
+      child: ListenableBuilder(
+        listenable: session,
+        builder: (_, _) => session.controller == null
+            ? const SizedBox()
+            : VlcPlayer(
+                key: ObjectKey(session.controller),
+                controller: session.controller!,
+                aspectRatio: 1,
+              ),
+      ),
+    );
+    Future<void> at(Duration position) async {
+      vlc.emit(
+        VlcMediaEventType.timeChanged,
+        isPlaying: true,
+        position: position,
+        duration: const Duration(minutes: 40),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> begins() async {
+      await tester.pump();
+      await tester.pump();
+      vlc.emit(
+        VlcMediaEventType.playing,
+        duration: const Duration(minutes: 40),
+      );
+      await tester.pump();
+    }
+
+    await tester.pumpWidget(view());
+    vlc.opened.clear();
+    session.open(one);
+    session.setMode(PlayerMode.mini);
+    await begins();
+    await at(const Duration(minutes: 39));
+    expect(session.next, isNull);
+    await at(const Duration(minutes: 39, seconds: 52));
+    expect(session.next, two);
+    expect(session.nextIn, 8);
+    session.playNext();
+    await begins();
+    // Le mini-lecteur le reste, et l'épisode reprend où il en était.
+    expect(session.mode, PlayerMode.mini);
+    expect(session.channel, two);
+    expect(watched, ['Lune S01E01']);
+    expect(vlc.opened.last.options, contains(':start-time=300'));
+
+    session.open(two, fromStart: true);
+    await begins();
+    expect(vlc.opened, hasLength(3));
+    expect(
+      vlc.opened.last.options.where((o) => o.startsWith(':start-time')),
+      isEmpty,
+    );
+    await at(const Duration(minutes: 39, seconds: 55));
+    session.refuseNext();
+    expect(session.next, isNull);
+    vlc.emit(VlcMediaEventType.ended);
+    await tester.pump();
+    expect(session.channel, two);
+    expect(session.isFinished, isTrue);
+    expect(watched, ['Lune S01E01', 'Lune S01E02']);
+    session.close();
+    await tester.pump();
+  });
+
   testWidgets('une version en panne laisse la place à une autre', (
     tester,
   ) async {

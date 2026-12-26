@@ -86,7 +86,7 @@ class Availability extends ChangeNotifier {
 
   /// La chaîne est à l'écran : la teste si on ne sait rien d'elle.
   void want(Channel channel) {
-    if (_closed || stateOf(channel) != null) return;
+    if (_closed || channel.isVideo || stateOf(channel) != null) return;
     final undecided = _undecided[channel.key];
     if (undecided != null &&
         now().difference(undecided).abs() < _undecidedAge) {

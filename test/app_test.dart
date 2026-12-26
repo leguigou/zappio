@@ -18,6 +18,7 @@ import 'package:zappio/services/guide_store.dart';
 import 'package:zappio/services/player_session.dart';
 import 'package:zappio/services/playlist_repository.dart';
 import 'package:zappio/services/updates.dart';
+import 'package:zappio/widgets/brand.dart';
 import 'package:zappio/widgets/volume_cone.dart';
 
 import 'fake_vlc.dart';
@@ -30,6 +31,16 @@ https://example.invalid/info.m3u8
 #EXTVLCOPT:http-user-agent=Agent/1.0
 #EXTVLCOPT:http-referrer=https://ref.invalid/
 https://example.invalid/sport.m3u8
+''';
+
+const _videos = '''
+#EXTM3U
+#EXTINF:5400 group-title="Films",Plage
+https://example.invalid/plage.mp4
+#EXTINF:-1 group-title="Séries",Lune S01E02 - La suite
+https://example.invalid/2.mkv
+#EXTINF:-1 group-title="Séries",Lune S01E01
+https://example.invalid/1.mkv
 ''';
 
 void main() {
@@ -208,7 +219,7 @@ void main() {
 
   testWidgets('chaîne en erreur : message, puis nouvel essai', (tester) async {
     await start(tester);
-    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Chaînes'));
     await tap(tester, find.text('Info TV').last);
     vlc.emit(VlcMediaEventType.error);
     await settle(tester);
@@ -229,7 +240,7 @@ void main() {
 
   testWidgets('une chaîne muette finit par être signalée', (tester) async {
     await start(tester);
-    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Chaînes'));
     await tap(tester, find.text('Info TV').last);
     await tester.pump(PlayerSession.startTimeout);
     await tester.pump();
@@ -238,7 +249,7 @@ void main() {
 
   testWidgets('fermer avant la création de la vue native', (tester) async {
     await start(tester);
-    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Chaînes'));
     await tester.tap(find.text('Info TV').last);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(PlayerSession.startTimeout);
@@ -333,7 +344,7 @@ void main() {
     expect(tested, isEmpty);
 
     statusCode = 403;
-    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Chaînes'));
     await tester.pump(const Duration(seconds: 1));
     await settle(tester);
     expect(tested, unorderedEquals(['info.m3u8', 'sport.m3u8']));
@@ -364,7 +375,7 @@ void main() {
 
   testWidgets('choisir la qualité depuis le lecteur', (tester) async {
     await start(tester);
-    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Chaînes'));
     await tap(tester, find.text('Info TV').last);
     await tap(tester, find.byTooltip('Qualité'));
     await tap(tester, find.text('Basse'));
@@ -511,7 +522,7 @@ void main() {
 
     await act(find.byTooltip('Options de Ma liste'));
     await act(find.text('Voir ses chaînes'));
-    expect(find.text('Explorer'), findsNWidgets(2));
+    expect(find.text('Chaînes'), findsNWidgets(2));
     expect(find.text('1 chaîne'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -520,7 +531,7 @@ void main() {
     tester,
   ) async {
     await start(tester);
-    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Chaînes'));
     await tap(tester, find.text('Info TV').last);
     final controls = find.byTooltip('Plein écran');
     Future<void> wait(int milliseconds) async {
@@ -585,7 +596,7 @@ void main() {
     }
 
     await start(tester);
-    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Chaînes'));
     await tap(tester, find.text('Info TV').last);
     vlc.emit(VlcMediaEventType.playing, isPlaying: true);
     await settle(tester);
@@ -636,7 +647,7 @@ void main() {
     );
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await start(tester);
-    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Chaînes'));
     await tap(tester, find.text('Info TV').last);
     vlc.emit(VlcMediaEventType.playing, isPlaying: true);
     await settle(tester);
@@ -677,7 +688,7 @@ void main() {
     }
 
     await start(tester);
-    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Chaînes'));
     await tap(tester, find.text('Info TV').last);
     vlc.emit(VlcMediaEventType.playing, isPlaying: true);
     await settle(tester);
@@ -696,7 +707,7 @@ void main() {
 
   testWidgets('diagnostic proposé pendant l’attente', (tester) async {
     await start(tester);
-    await tap(tester, find.text('Explorer'));
+    await tap(tester, find.text('Chaînes'));
     await tap(tester, find.text('Info TV').last);
     await tester.pump(const Duration(seconds: 7));
     expect(find.text('La chaîne tarde à répondre…'), findsOneWidget);
@@ -705,6 +716,87 @@ void main() {
     expect(find.text('Lecteur'), findsOneWidget);
     expect(find.textContaining('Ouverture : Info TV'), findsOneWidget);
     await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('bibliothèque : fiche, série, enchaînement et récentes', (
+    tester,
+  ) async {
+    await start(tester);
+    // Sans vidéo, pas d'onglet.
+    expect(find.text('Vidéos'), findsNothing);
+    catalog.importFile('films.m3u', utf8.encode(_videos)).ignore();
+    for (var i = 0; i < 200 && catalog.library.videos.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    await settle(tester);
+
+    await tap(tester, find.text('Vidéos'));
+    expect(find.text('Plage'), findsOneWidget);
+    expect(find.text('Lune'), findsOneWidget);
+    expect(find.text('2 épisodes'), findsOneWidget);
+
+    // Une catégorie, puis une fiche ; le bouton retour remonte pas à pas.
+    await tap(tester, find.widgetWithText(PillChip, 'Films'));
+    expect(find.text('Ordre de la liste'), findsOneWidget);
+    await tap(tester, find.text('Plage').last);
+    expect(find.text('Films · 1 h 30'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Ordre de la liste'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+
+    await tap(tester, find.byTooltip('Rechercher une vidéo'));
+    await tester.enterText(find.byType(TextField).last, 'suite');
+    await settle(tester);
+    await tap(tester, find.text('Lune').last);
+    expect(find.text('1 saison · 2 épisodes'), findsOneWidget);
+    expect(find.text('2. La suite'), findsOneWidget);
+    await tap(tester, find.text('Regarder S1 E1'));
+    expect(vlc.opened.single.uri, 'https://example.invalid/1.mkv');
+
+    Future<void> at(int seconds) async {
+      vlc.emit(
+        VlcMediaEventType.timeChanged,
+        isPlaying: true,
+        position: Duration(seconds: seconds),
+        duration: const Duration(minutes: 40),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    }
+
+    vlc.emit(VlcMediaEventType.playing, duration: const Duration(minutes: 40));
+    await settle(tester);
+    await at(600);
+    expect(find.textContaining('Épisode suivant'), findsNothing);
+    await at(2392);
+    expect(find.text('Épisode suivant dans 8 s'), findsOneWidget);
+    expect(find.text('S1 E2 · La suite'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    vlc.emit(VlcMediaEventType.ended);
+    await settle(tester);
+    expect(vlc.opened.last.uri, 'https://example.invalid/2.mkv');
+
+    // Une vidéo n'est pas une chaîne récente ; une chaîne, si.
+    await tap(tester, find.byTooltip('Réduire'));
+    await tap(tester, find.byTooltip('Arrêter'));
+    expect(catalog.recents, isEmpty);
+    expect(find.text('Reprendre S1 E2'), findsOneWidget);
+    await tap(tester, find.text('Direct'));
+    expect(find.text('Récentes'), findsNothing);
+    await catalog.addRecent(catalog.visible.first);
+    await settle(tester);
+    await tap(tester, find.text('Tout voir'));
+    expect(find.text('Effacer'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Mes favoris'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('créer un groupe et y ranger un favori', (tester) async {

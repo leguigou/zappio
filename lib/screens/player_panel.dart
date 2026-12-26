@@ -10,10 +10,12 @@ import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/player_session.dart';
 import '../services/system_volume.dart';
+import '../services/video_library.dart';
 import '../theme.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
 import '../widgets/video_progress.dart';
+import '../widgets/video_widgets.dart';
 import '../widgets/volume_cone.dart';
 import 'quality_sheet.dart';
 
@@ -99,6 +101,7 @@ class PlayerPanel extends StatelessWidget {
               rect: video,
               child: _VideoSurface(
                 session: session,
+                catalog: catalog,
                 channel: channel,
                 onDiagnostic: onDiagnostic,
                 onPictureInPicture: onPictureInPicture,
@@ -114,12 +117,14 @@ class PlayerPanel extends StatelessWidget {
 class _VideoSurface extends StatefulWidget {
   const _VideoSurface({
     required this.session,
+    required this.catalog,
     required this.channel,
     required this.onDiagnostic,
     required this.onPictureInPicture,
   });
 
   final PlayerSession session;
+  final Catalog catalog;
   final Channel channel;
   final VoidCallback onDiagnostic;
   final VoidCallback onPictureInPicture;
@@ -277,9 +282,9 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                 ),
               ),
             if (!mini && session.isSlow)
-              const Align(
-                alignment: Alignment(0, 0.45),
-                child: Text('La chaîne tarde à répondre…'),
+              Align(
+                alignment: const Alignment(0, 0.45),
+                child: Text('La ${session.kind} tarde à répondre…'),
               ),
             if (failure != null)
               mini
@@ -318,9 +323,11 @@ class _VideoSurfaceState extends State<_VideoSurface> {
               IgnorePointer(
                 child: VolumeCone(volume: session.muted ? 0 : volume),
               ),
-            if (!mini && session.canUpgrade)
+            if (session.next case final next? when !mini)
+              _NextOffer(session: session, catalog: widget.catalog, next: next),
+            if (!mini && session.canUpgrade && session.next == null)
               _UpgradeOffer(session: session)
-            else if (!mini && session.notice != null)
+            else if (!mini && session.notice != null && session.next == null)
               _Banner(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
@@ -391,7 +398,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
           ),
         ),
       ),
-      if (session.canSeek)
+      if (session.canSeek && session.next == null)
         Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -588,6 +595,80 @@ class _UpgradeOffer extends StatelessWidget {
   );
 }
 
+/// Annonce de l'épisode suivant, qui s'enchaîne sauf refus.
+class _NextOffer extends StatelessWidget {
+  const _NextOffer({
+    required this.session,
+    required this.catalog,
+    required this.next,
+  });
+
+  final PlayerSession session;
+  final Catalog catalog;
+  final Channel next;
+
+  @override
+  Widget build(BuildContext context) {
+    final episode = catalog.library.episodeOf(next);
+    return Align(
+      alignment: session.mode == PlayerMode.fullscreen
+          ? const Alignment(0.92, 0.35)
+          : Alignment.center,
+      child: Container(
+        width: 300,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: ZColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: ZColors.outline),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            Text(
+              'Épisode suivant dans ${session.nextIn} s',
+              style: const TextStyle(color: ZColors.muted),
+            ),
+            Text(
+              switch (episode) {
+                Episode(:final code, title: '') => code,
+                Episode(:final code, :final title) => '$code · $title',
+                null => next.name,
+              },
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: ZColors.surfaceHigh,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: session.refuseNext,
+                    child: const Text('Arrêter'),
+                  ),
+                ),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: session.playNext,
+                    child: const Text('Lancer'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _PlayButton extends StatelessWidget {
   const _PlayButton({required this.session, required this.size});
 
@@ -706,7 +787,7 @@ class _Details extends StatefulWidget {
 }
 
 class _DetailsState extends State<_Details> {
-  late _Zap _zap = widget.catalog.favorites().isEmpty
+  late _Zap _zap = widget.catalog.favoriteChannels().isEmpty
       ? _Zap.similar
       : _Zap.mine;
 
@@ -714,8 +795,11 @@ class _DetailsState extends State<_Details> {
   Widget build(BuildContext context) {
     final channel = widget.channel;
     final catalog = widget.catalog;
+    final isVideo = catalog.isVideo(channel);
+    final duration = isVideo ? catalog.durationOf(channel) : null;
+    final episode = catalog.library.episodeOf(channel);
     final channels = switch (_zap) {
-      _Zap.mine => catalog.favorites(),
+      _Zap.mine => catalog.favoriteChannels(),
       _Zap.similar => AvailabilityScope.of(
         context,
       ).shown(catalog.similarTo(channel)),
@@ -732,7 +816,7 @@ class _DetailsState extends State<_Details> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      channel.name,
+                      catalog.library.showOf(channel)?.name ?? channel.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -741,7 +825,17 @@ class _DetailsState extends State<_Details> {
                       ),
                     ),
                     Text(
-                      channelDetails(channel),
+                      isVideo
+                          ? [
+                              if (episode == null)
+                                ...channel.categories.map(categoryLabel)
+                              else ...[
+                                episode.code,
+                                if (episode.title.isNotEmpty) episode.title,
+                              ],
+                              if (duration != null) videoLength(duration),
+                            ].join(' · ')
+                          : channelDetails(channel),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -760,62 +854,136 @@ class _DetailsState extends State<_Details> {
             ],
           ),
         ),
-        ProgrammeSummary(channel: channel),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: _ZapTab(
-                        label: 'Mes chaînes',
-                        selected: _zap == _Zap.mine,
-                        onTap: () => setState(() => _zap = _Zap.mine),
+        if (isVideo)
+          Expanded(
+            child: _MoreVideos(
+              session: widget.session,
+              catalog: catalog,
+              video: channel,
+            ),
+          )
+        else ...[
+          ProgrammeSummary(channel: channel),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: _ZapTab(
+                          label: 'Mes chaînes',
+                          selected: _zap == _Zap.mine,
+                          onTap: () => setState(() => _zap = _Zap.mine),
+                        ),
                       ),
-                    ),
-                    Flexible(
-                      child: _ZapTab(
-                        label: 'Similaires',
-                        selected: _zap == _Zap.similar,
-                        onTap: () => setState(() => _zap = _Zap.similar),
+                      Flexible(
+                        child: _ZapTab(
+                          label: 'Similaires',
+                          selected: _zap == _Zap.similar,
+                          onTap: () => setState(() => _zap = _Zap.similar),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Rechercher une chaîne',
-                iconSize: 28,
-                icon: const Icon(Icons.search),
-                onPressed: widget.onSearch,
-              ),
-            ],
+                IconButton(
+                  tooltip: 'Rechercher une chaîne',
+                  iconSize: 28,
+                  icon: const Icon(Icons.search),
+                  onPressed: widget.onSearch,
+                ),
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: channels.isEmpty
-              ? Center(
-                  child: Text(
-                    _zap == _Zap.mine
-                        ? 'Aucun favori pour l’instant.'
-                        : 'Aucune chaîne similaire.',
-                    style: const TextStyle(color: ZColors.muted),
+          Expanded(
+            child: channels.isEmpty
+                ? Center(
+                    child: Text(
+                      _zap == _Zap.mine
+                          ? 'Aucun favori pour l’instant.'
+                          : 'Aucune chaîne similaire.',
+                      style: const TextStyle(color: ZColors.muted),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemExtent: ChannelRow.height,
+                    itemCount: channels.length,
+                    itemBuilder: (_, index) => ChannelRow(
+                      channel: channels[index],
+                      active: channels[index].key == channel.key,
+                      onTap: () => widget.session.open(channels[index]),
+                    ),
                   ),
-                )
-              : ListView.builder(
-                  padding: EdgeInsets.zero,
-                  itemExtent: ChannelRow.height,
-                  itemCount: channels.length,
-                  itemBuilder: (_, index) => ChannelRow(
-                    channel: channels[index],
-                    active: channels[index].key == channel.key,
-                    onTap: () => widget.session.open(channels[index]),
-                  ),
-                ),
-        ),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// Les épisodes de la série, ou les vidéos de la même catégorie.
+class _MoreVideos extends StatelessWidget {
+  const _MoreVideos({
+    required this.session,
+    required this.catalog,
+    required this.video,
+  });
+
+  final PlayerSession session;
+  final Catalog catalog;
+  final Channel video;
+
+  @override
+  Widget build(BuildContext context) {
+    final library = catalog.library;
+    final show = library.showOf(video);
+    final current = library.episodeOf(video);
+    final shelf = library.shelves
+        .where(
+          (s) =>
+              s.items.any((i) => i is SingleVideo && i.video.key == video.key),
+        )
+        .firstOrNull;
+    final (title, videos) = show != null
+        ? (
+            'Saison ${current!.season}',
+            [
+              for (final episode in show.episodes)
+                if (episode.season == current.season) episode.video,
+            ],
+          )
+        : (
+            shelf == null ? '' : 'Dans ${shelf.name}',
+            [
+              for (final item in shelf?.items ?? const <LibraryItem>[])
+                if (item is SingleVideo && item.video.key != video.key)
+                  item.video,
+            ],
+          );
+    if (videos.isEmpty) return const SizedBox.shrink();
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 20),
+      itemCount: videos.length + 1,
+      itemBuilder: (_, index) => index == 0
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            )
+          : VideoRow(
+              video: videos[index - 1],
+              catalog: catalog,
+              active: videos[index - 1].key == video.key,
+              onTap: () => session.open(videos[index - 1]),
+            ),
     );
   }
 }

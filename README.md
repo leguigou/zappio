@@ -53,6 +53,7 @@ il faut désinstaller l'ancien avant d'installer le nouveau.
 | `lib/services/playlist_repository.dart` | Téléchargement et données gardées sur le téléphone |
 | `lib/services/variants.dart` | Regroupement des versions d'une même chaîne |
 | `lib/services/catalog.dart` | Recherche, filtres, favoris, groupes, récents |
+| `lib/services/video_library.dart` | Bibliothèque : rayons, séries et épisodes (voir `docs/exemple.m3u`) |
 | `lib/services/player_session.dart` | Lecture en cours avec libVLC, qualité automatique |
 | `lib/services/guide.dart` | Guide TV : téléchargement et émission en cours |
 | `lib/services/guide_store.dart` | Base SQLite du guide |

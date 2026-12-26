@@ -19,6 +19,7 @@ class SettingsScreen extends StatefulWidget {
     required this.catalog,
     required this.updates,
     required this.onExplore,
+    required this.onShowVideos,
   });
 
   final Catalog catalog;
@@ -27,11 +28,15 @@ class SettingsScreen extends StatefulWidget {
   /// Ouvre la liste des chaînes.
   final VoidCallback onExplore;
 
+  /// Ouvre la bibliothèque sur une source.
+  final ValueChanged<PlaylistSource> onShowVideos;
+
   static Future<void> open(
     BuildContext context,
     Catalog catalog,
     Updates updates, {
     required VoidCallback onExplore,
+    required ValueChanged<PlaylistSource> onShowVideos,
   }) => Navigator.push(
     context,
     MaterialPageRoute<void>(
@@ -39,6 +44,7 @@ class SettingsScreen extends StatefulWidget {
         catalog: catalog,
         updates: updates,
         onExplore: onExplore,
+        onShowVideos: onShowVideos,
       ),
     ),
   );
@@ -189,6 +195,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       Navigator.pop(context);
       widget.onExplore();
     },
+    onShowVideos: () {
+      Navigator.pop(context);
+      widget.onShowVideos(source);
+    },
   );
 
   Widget _buildSources() {
@@ -243,6 +253,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _describe(PlaylistSource source) => [
     if (source.count > 0)
       '${thousands(source.count)} chaîne${source.count > 1 ? 's' : ''}',
+    if (source.videos > 0)
+      '${thousands(source.videos)} vidéo${source.videos > 1 ? 's' : ''}',
     if (source.url == null)
       'fichier'
     else if (_catalog.isUnreachable(source))
@@ -282,7 +294,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               else ...[
                 Text.rich(
                   TextSpan(
-                    text: thousands(playlist.channels.length),
+                    text: thousands(_catalog.channels.length),
                     style: const TextStyle(
                       fontSize: 42,
                       height: 1.15,

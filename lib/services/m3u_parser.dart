@@ -1,5 +1,6 @@
 import '../models/channel.dart';
 import 'variants.dart';
+import 'video_check.dart';
 
 /// Le contenu fourni n'est pas une playlist exploitable.
 class M3uFormatException implements Exception {
@@ -12,6 +13,7 @@ class M3uFormatException implements Exception {
 
 final _attribute = RegExp(r'([\w-]+)="([^"]*)"');
 final _quality = RegExp(r'\s*\((\d{3,4})[pi]\)');
+final _length = RegExp(r'^#EXTINF:\s*(\d+(?:\.\d+)?)');
 final _note = RegExp(r'\s*\[([^\]]+)\]');
 
 /// Analyse une playlist M3U et renvoie ses chaînes, dans l'ordre du fichier.
@@ -86,6 +88,8 @@ class _Entry {
     tvgName = _nonEmpty(attributes['tvg-name']);
     logo = _nonEmpty(attributes['tvg-logo']);
     group = _nonEmpty(attributes['group-title']);
+    type = _nonEmpty(attributes['type'] ?? attributes['tvg-type']);
+    seconds = double.tryParse(_length.firstMatch(line)?.group(1) ?? '');
     userAgent = _nonEmpty(attributes['http-user-agent']);
     referrer = _nonEmpty(attributes['http-referrer']);
 
@@ -104,6 +108,10 @@ class _Entry {
   late final String tvgId;
   late final String? tvgName;
   late final String? logo;
+
+  /// « video » ou « live », quand l'adresse ne suffit pas à le dire.
+  late final String? type;
+  late final double? seconds;
   String title = '';
   String? group;
   String? userAgent;
@@ -135,7 +143,17 @@ class _Entry {
     final name = _nonEmpty(cleaned) ?? tvgName ?? _nameFromUrl(url);
     final height = _quality.firstMatch(title)?.group(1);
     final logoUrl = logo == null ? null : Uri.tryParse(logo!);
+    final isVideo = switch (type?.toLowerCase()) {
+      'video' || 'vod' || 'movie' || 'movies' || 'series' => true,
+      'live' || 'stream' || 'channel' => false,
+      // Un identifiant de chaîne (« 6ter.fr ») l'emporte sur l'adresse.
+      _ => hasVideoExtension(url) && Channel.countryOf(tvgId) == null,
+    };
     return Channel(
+      isVideo: isVideo,
+      duration: isVideo && (seconds ?? 0) > 0
+          ? Duration(seconds: seconds!.round())
+          : null,
       name: name,
       tvgId: tvgId,
       logo: switch (logoUrl?.scheme) {
