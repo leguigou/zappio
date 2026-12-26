@@ -20,10 +20,14 @@ class SettingsScreen extends StatefulWidget {
     required this.updates,
     required this.onExplore,
     required this.onShowVideos,
+    this.margin = EdgeInsets.zero,
   });
 
   final Catalog catalog;
   final Updates updates;
+
+  /// Bords que l'écran peut rogner.
+  final EdgeInsets margin;
 
   /// Ouvre la liste des chaînes.
   final VoidCallback onExplore;
@@ -37,12 +41,14 @@ class SettingsScreen extends StatefulWidget {
     Updates updates, {
     required VoidCallback onExplore,
     required ValueChanged<PlaylistSource> onShowVideos,
+    EdgeInsets margin = EdgeInsets.zero,
   }) => Navigator.push(
     context,
     MaterialPageRoute<void>(
       builder: (_) => SettingsScreen(
         catalog: catalog,
         updates: updates,
+        margin: margin,
         onExplore: onExplore,
         onShowVideos: onShowVideos,
       ),
@@ -85,7 +91,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final guide = GuideScope.of(context);
     final availability = AvailabilityScope.of(context);
-    final padding = MediaQuery.paddingOf(context);
+    final padding = MediaQuery.paddingOf(context) + widget.margin;
     return Scaffold(
       body: Stack(
         children: [
@@ -95,6 +101,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             builder: (context, _) => ListView(
               // Rien ne passe sous la barre de navigation d'Android.
               padding: EdgeInsets.only(
+                left: widget.margin.left,
+                right: widget.margin.right,
                 top: padding.top + 8,
                 bottom: padding.bottom + 24,
               ),

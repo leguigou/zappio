@@ -390,9 +390,9 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   color: Colors.white,
                   onPressed: widget.onDiagnostic,
                 ),
-              if (started && session.hasTracks)
+              if (started)
                 IconButton(
-                  tooltip: 'Langue et sous-titres',
+                  tooltip: 'Sous-titres et langue',
                   icon: const Icon(Icons.subtitles_outlined, shadows: _shadow),
                   iconSize: 28,
                   color: Colors.white,

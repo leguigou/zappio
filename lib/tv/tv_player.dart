@@ -354,10 +354,10 @@ class TvPlayerState extends State<TvPlayer> {
                     text: favorite ? 'Retirer des favoris' : 'Favori',
                     onTap: () => catalog.toggleFavorite(channel),
                   ),
-                  if (started && session.hasTracks)
+                  if (started)
                     TvPill(
                       icon: Icons.subtitles_outlined,
-                      text: 'Langue et sous-titres',
+                      text: 'Sous-titres et langue',
                       onTap: () => showTracksSheet(context, session),
                     ),
                   if (session.canUpgrade)

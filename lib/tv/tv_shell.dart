@@ -141,6 +141,7 @@ class _TvShellState extends State<TvShell> {
         context,
         _catalog,
         widget.updates,
+        margin: tvMargin,
         onExplore: () => _select(_Section.channels),
         onShowVideos: (source) {
           _select(_Section.videos);
@@ -274,26 +275,30 @@ class _TvShellState extends State<TvShell> {
           onFocusChange: (focused) {
             if (focused) _inPage = true;
           },
-          child: _catalog.playlist == null
-              ? _TvWelcome(catalog: _catalog)
-              : Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    for (final (index, page) in [
-                      _buildSection,
-                      for (final open in _pages) open.page,
-                    ].indexed)
-                      Visibility(
-                        key: ValueKey((_section, index)),
-                        visible: index == _pages.length,
-                        maintainState: true,
-                        child: ExcludeFocus(
-                          excluding: index != _pages.length,
-                          child: Builder(builder: page),
+          // Les rangées débordent pour l'élément agrandi, mais ne doivent pas
+          // défiler par-dessus le menu.
+          child: ClipRect(
+            child: _catalog.playlist == null
+                ? _TvWelcome(catalog: _catalog)
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      for (final (index, page) in [
+                        _buildSection,
+                        for (final open in _pages) open.page,
+                      ].indexed)
+                        Visibility(
+                          key: ValueKey((_section, index)),
+                          visible: index == _pages.length,
+                          maintainState: true,
+                          child: ExcludeFocus(
+                            excluding: index != _pages.length,
+                            child: Builder(builder: page),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         ),
       ),
     ],
@@ -315,7 +320,9 @@ class _TvShellState extends State<TvShell> {
   };
 
   Widget _buildMenu() => Container(
-    width: 108,
+    // À gauche, la marge que beaucoup de télés et projecteurs rognent.
+    width: tvMargin.left + 100,
+    padding: EdgeInsets.only(left: tvMargin.left),
     decoration: const BoxDecoration(
       border: Border(right: BorderSide(color: ZColors.surfaceHigh)),
     ),

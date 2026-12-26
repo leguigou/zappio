@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_vlc_player_platform_interface/flutter_vlc_player_platform_interface.dart';
@@ -15,6 +16,7 @@ import 'package:zappio/services/guide.dart';
 import 'package:zappio/services/playlist_repository.dart';
 import 'package:zappio/services/updates.dart';
 import 'package:zappio/tv/tv_player.dart';
+import 'package:zappio/tv/tv_widgets.dart';
 
 import 'fake_vlc.dart';
 
@@ -359,6 +361,73 @@ void main() {
     expect(find.text('Installer Zappio 1.0.0'), findsOneWidget);
     await press(tester, [right]);
     await pressUntil(tester, up, 'Installer Zappio 1.0.0');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('menu : hors du bord rogné, jamais recouvert par les chaînes', (
+    tester,
+  ) async {
+    await start(tester);
+    for (final label in ['Recherche', 'Direct', 'Chaînes', 'Réglages']) {
+      expect(tester.getTopLeft(find.text(label).first).dx, greaterThan(40));
+    }
+    // Les réglages laissent la même marge.
+    await tester.tap(find.text('Réglages'));
+    await settle(tester);
+    expect(
+      tester.getTopLeft(find.byTooltip('Retour')).dx,
+      greaterThanOrEqualTo(40),
+    );
+    await back(tester);
+
+    // Une rangée qui a défilé ne change pas un pixel du menu.
+    Future<List<int>> menu() async {
+      final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+      final bytes = await tester.runAsync(() async {
+        final image = await layer.toImage(const Rect.fromLTWH(0, 0, 270, 1080));
+        final data = await image.toByteData();
+        image.dispose();
+        return data!.buffer.asUint8List();
+      });
+      return bytes!;
+    }
+
+    await press(tester, [right]);
+    final before = await menu();
+    final rail = find.descendant(
+      of: find.byType(TvRail).first,
+      matching: find.byType(Scrollable),
+    );
+    tester.state<ScrollableState>(rail).position.correctBy(150);
+    tester.state<ScrollableState>(rail).position.notifyListeners();
+    await tester.pump();
+    expect(await menu(), before);
+  });
+
+  testWidgets('sous-titres : réglage toujours là, même sans piste', (
+    tester,
+  ) async {
+    await start(tester);
+    await press(tester, [right, ok]);
+    vlc.emit(VlcMediaEventType.playing);
+    await settle(tester);
+    await press(tester, [ok]);
+    await pressUntil(tester, right, 'Sous-titres et langue');
+    await press(tester, [ok]);
+    expect(find.textContaining('font partie de l’image'), findsOneWidget);
+    expect(focused(), 'Fermer');
+    await press(tester, [ok]);
+    expect(find.text('Fermer'), findsNothing);
+
+    // Une piste arrivée depuis est relue à l'ouverture, et se coupe.
+    vlc
+      ..subtitles = {3: 'Track 1 - [French]'}
+      ..subtitleTrack = 3;
+    await press(tester, [ok]);
+    expect(find.text('Français'), findsOneWidget);
+    await tester.tap(find.text('Aucun'));
+    await settle(tester);
+    expect(vlc.subtitleTrack, -1);
     expect(tester.takeException(), isNull);
   });
 }

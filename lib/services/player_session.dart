@@ -316,6 +316,9 @@ class PlayerSession extends ChangeNotifier {
   /// Il y a une langue ou des sous-titres à choisir.
   bool get hasTracks => _audioTracks.length > 1 || _subtitleTracks.isNotEmpty;
 
+  /// Relit les langues et les sous-titres, qui peuvent arriver en cours de route.
+  Future<void> refreshTracks() => _readTracks();
+
   /// Hauteur d'image réelle, ou annoncée tant qu'elle n'est pas connue.
   int? get height {
     final actual = _controller?.value.size.height.round() ?? 0;
@@ -834,7 +837,9 @@ class PlayerSession extends ChangeNotifier {
     if (!isPlaying) return;
     _seconds++;
     // Certaines pistes ne sont connues qu'après quelques secondes.
-    if (_seconds == 2 || _seconds == 6) unawaited(_readTracks());
+    if (_seconds == 2 || _seconds == 6 || _seconds % 20 == 0) {
+      unawaited(_readTracks());
+    }
     final position = _controller!.value.position;
     if (position != _lastPosition) {
       _lastPosition = position;
