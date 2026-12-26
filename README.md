@@ -50,6 +50,17 @@ il faut désinstaller l'ancien avant d'installer le nouveau.
 3. Au lancement suivant, l'application la propose sur l'accueil, la télécharge
    si l'utilisateur accepte, vérifie son empreinte et ouvre l'installateur.
 
+## Connecter un téléphone et une télé
+
+La télé affiche un QR code et un code à six chiffres (10 minutes, un seul usage).
+Le téléphone envoie ensuite ses sources, favoris et vidéos commencées à chaque
+changement ; la télé les relève toutes les minutes. L'envoi ne va que dans ce sens.
+
+Les données sont chiffrées pour la télé : le serveur (`/sync/` dans
+`server/app.py`) ne peut pas les lire. Il doit être redéployé avant la première
+version de l'application qui s'en sert. Avec le QR code, le téléphone vérifie la clé
+de la télé ; avec le code tapé, il fait confiance au serveur.
+
 ## Organisation
 
 | Fichier | Rôle |
@@ -67,6 +78,7 @@ il faut désinstaller l'ancien avant d'installer le nouveau.
 | `lib/services/updates.dart` | Mises à jour depuis le dépôt d'APK |
 | `lib/services/search.dart` | Recherche unique : chaînes, vidéos et guide |
 | `lib/services/tracks.dart` | Langues et sous-titres |
+| `lib/services/device_link.dart` | Lien chiffré entre un téléphone et une télé |
 | `lib/tv/` | Interface de la télé, pilotée à la télécommande |
 | `lib/screens/shell.dart` | Onglets et navigation |
 | `lib/screens/player_panel.dart` | Page de lecture, plein écran et mini-lecteur |

@@ -38,6 +38,23 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
+            <!-- QR code d'une télé. Zappio lit l'adresse lui-même. -->
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false" />
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="zappio.deloffre.fr" android:path="/connexion"/>
+            </intent-filter>
+            <!-- Le bouton de cette page, si le navigateur s'est ouvert. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="zappio" android:host="connexion"/>
+            </intent-filter>
         </activity>
         <provider
             android:name=".UpdateProvider"

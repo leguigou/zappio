@@ -35,10 +35,28 @@ class UpdateProvider : FileProvider()
 class MainActivity : FlutterActivity() {
     private var pipChannel: MethodChannel? = null
     private var pipAllowed = false
+    private var linkChannel: MethodChannel? = null
+
+    /** Adresse qui a lancé Zappio, tant que l'interface ne l'a pas lue. */
+    private var firstLink: String? = null
     private var pipRatio = Rational(16, 9)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Rouverte depuis les applications récentes, l'ancienne adresse ne compte plus.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            firstLink = intent.dataString
+        }
+        linkChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zappio/link").apply {
+            setMethodCallHandler { call, result ->
+                if (call.method == "initial") {
+                    result.success(firstLink)
+                    firstLink = null
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
         pipChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zappio/pip").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -217,6 +235,11 @@ class MainActivity : FlutterActivity() {
             // Fenêtre interdite pour Zappio dans les réglages d'Android.
             Log.w("Zappio", "Fenêtre flottante refusée", e)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.dataString?.let { linkChannel?.invokeMethod("open", it) }
     }
 
     /** Avant Android 12, c'est à nous d'ouvrir la fenêtre quand on quitte l'application. */

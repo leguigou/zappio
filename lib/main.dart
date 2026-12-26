@@ -12,6 +12,7 @@ import 'services/availability.dart';
 import 'services/catalog.dart';
 import 'services/channel_index.dart';
 import 'services/device.dart';
+import 'services/device_link.dart';
 import 'services/diagnostics.dart';
 import 'services/guide.dart';
 import 'services/playlist_repository.dart';
@@ -35,16 +36,21 @@ Future<void> main() async {
   final cache = await getTemporaryDirectory();
   final package = await PackageInfo.fromPlatform();
   final isTv = await readIsTv();
+  final catalog = Catalog(
+    PlaylistRepository(directory: directory, preferences: preferences),
+    index: ChannelIndex(
+      path: '${directory.path}/channels.db',
+      preferences: preferences,
+    ),
+  );
   runApp(
     ZappioApp(
       isTv: isTv,
-      catalog: Catalog(
-        PlaylistRepository(directory: directory, preferences: preferences),
-        index: ChannelIndex(
-          path: '${directory.path}/channels.db',
-          preferences: preferences,
-        ),
-      ),
+      catalog: catalog,
+      tvLink: isTv ? TvLink(catalog: catalog, preferences: preferences) : null,
+      phoneLink: isTv
+          ? null
+          : PhoneLink(catalog: catalog, preferences: preferences),
       guide: Guide(
         path: '${directory.path}/guide.db',
         preferences: preferences,

@@ -30,6 +30,24 @@ class DeviceScope extends InheritedWidget {
   bool updateShouldNotify(DeviceScope oldWidget) => isTv != oldWidget.isTv;
 }
 
+/// Appelle [onLink] pour chaque adresse qui ouvre Zappio, y compris celle qui
+/// l'a lancé. Renvoie de quoi arrêter.
+VoidCallback listenLinks(ValueChanged<Uri> onLink) {
+  const channel = MethodChannel('zappio/link');
+  void receive(Object? link) {
+    if (link is! String) return;
+    if (Uri.tryParse(link) case final uri?) onLink(uri);
+  }
+
+  channel.setMethodCallHandler((call) async => receive(call.arguments));
+  // Sans réponse (essais, autre système), aucune adresse n'est arrivée.
+  channel
+      .invokeMethod<String>('initial')
+      .then(receive, onError: (Object _) {})
+      .ignore();
+  return () => channel.setMethodCallHandler(null);
+}
+
 /// Demande un texte sur une télé, avec le champ de saisie d'Android : ceux de
 /// Flutter empêchent la télécommande d'atteindre le clavier. `null` si on
 /// renonce.

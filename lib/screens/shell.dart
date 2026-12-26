@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../models/channel.dart';
 import '../services/availability.dart';
 import '../services/catalog.dart';
+import '../services/device.dart';
+import '../services/device_link.dart';
 import '../services/guide.dart';
 import '../services/picture_in_picture.dart';
 import '../services/player_session.dart';
@@ -14,6 +16,8 @@ import '../services/updates.dart';
 import '../services/video_library.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/link_scope.dart';
+import 'connect_tv.dart';
 import 'diagnostic_sheet.dart';
 import 'explore_tab.dart';
 import 'favorites_tab.dart';
@@ -79,6 +83,8 @@ class _ShellState extends State<Shell> {
   final _found = GlobalKey<NavigatorState>();
 
   Catalog get _catalog => widget.catalog;
+  late final _link = LinkScope.of(context)?.phone;
+  VoidCallback? _stopLinks;
 
   @override
   void initState() {
@@ -94,12 +100,19 @@ class _ShellState extends State<Shell> {
     _catalog.addListener(_startGuide);
     // L'application peut rester ouverte plusieurs jours.
     _lifecycle = AppLifecycleListener(
-      onResume: () => _catalog.refreshIfOld().ignore(),
+      onResume: () {
+        _catalog.refreshIfOld().ignore();
+        _link?.send().ignore();
+      },
+      // La télé prend souvent la suite du téléphone.
+      onHide: () => _link?.send().ignore(),
     );
     // Sans réseau, on cherchera au prochain lancement.
     widget.updates.check().ignore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) runLoading(context, _loadPlaylist);
+      if (!mounted) return;
+      runLoading(context, _loadPlaylist);
+      _stopLinks = listenLinks(_openLink);
     });
   }
 
@@ -108,6 +121,13 @@ class _ShellState extends State<Shell> {
     await _catalog.restore();
     if (_catalog.playlist == null) await _catalog.importUrl(defaultPlaylist);
     _catalog.refreshIfOld().ignore();
+  }
+
+  /// Le QR code d'une télé vient d'être scanné.
+  void _openLink(Uri uri) {
+    final invite = parseInvite(uri);
+    if (invite == null || _link == null || !mounted) return;
+    connectTv(context, _link, invite).ignore();
   }
 
   void _applyDebug() => _session.debug = _catalog.debug;
@@ -122,6 +142,7 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    _stopLinks?.call();
     _catalog
       ..removeListener(_startGuide)
       ..removeListener(_applyDebug);

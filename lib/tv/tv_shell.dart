@@ -14,6 +14,7 @@ import '../services/session_factory.dart';
 import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/link_scope.dart';
 import 'tv_pages.dart';
 import 'tv_player.dart';
 import 'tv_widgets.dart';
@@ -79,6 +80,7 @@ class _TvShellState extends State<TvShell> {
   FocusNode? _beforePlayer;
 
   Catalog get _catalog => widget.catalog;
+  late final _link = LinkScope.of(context)?.tv;
 
   @override
   void initState() {
@@ -90,6 +92,7 @@ class _TvShellState extends State<TvShell> {
         _catalog.refreshIfOld().ignore();
         // Une télé reste souvent allumée des semaines.
         widget.updates.check().ignore();
+        _link?.start();
       },
       // La touche Accueil de la télécommande ne doit pas laisser le son.
       onHide: _closePlayer,
@@ -102,6 +105,8 @@ class _TvShellState extends State<TvShell> {
 
   Future<void> _load() async {
     await _catalog.restore();
+    // Après la lecture des données de la télé, que l'envoi du téléphone complète.
+    _link?.start();
     if (_catalog.playlist == null) await _catalog.importUrl(defaultPlaylist);
     _catalog.refreshIfOld().ignore();
   }

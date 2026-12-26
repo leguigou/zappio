@@ -99,5 +99,81 @@ class DepotTest(unittest.TestCase):
         self.assertEqual(self.latest("/tele"), 404)
 
 
+    def sync(self, path, body=None, token="", method=None):
+        status, answer = self.ask(
+            f"/sync/{path}", None if body is None else json.dumps(body).encode(), method, X_Sync_Token=token)
+        return status, json.loads(answer)
+
+    def pair(self):
+        """Une télé et un téléphone reliés : (lien, jeton télé, jeton téléphone, code)."""
+        app.SYNC_TRIES.clear()
+        status, tv = self.sync("start", {"key": "k" * 43})
+        self.assertEqual(status, 201)
+        self.assertRegex(tv["code"], r"^\d{6}$")
+        self.assertEqual(self.sync(tv["id"], token=tv["token"])[0], 202)
+        status, phone = self.sync("claim", {"code": tv["code"]})
+        self.assertEqual((status, phone["id"], phone["key"]), (200, tv["id"], "k" * 43))
+        return tv["id"], tv["token"], phone["token"], tv["code"]
+
+    def test_lien_du_code_aux_donnees(self):
+        link, tv, phone, code = self.pair()
+        # Le code ne sert qu'une fois.
+        self.assertEqual(self.sync("claim", {"code": code})[0], 404)
+        self.assertEqual(self.sync(link, token=tv), (200, {"version": 0, "data": None}))
+        self.assertEqual(self.sync(link, {"data": "secret"}, phone), (200, {"version": 1}))
+        self.assertEqual(self.sync(f"{link}?since=0", token=tv)[1], {"version": 1, "data": "secret"})
+        self.assertEqual(self.sync(f"{link}?since=1", token=tv)[1], {"version": 1, "data": None})
+        # Chacun son rôle, et rien sans jeton.
+        for token in ("", "faux", phone):
+            self.assertEqual(self.sync(link, token=token)[0], 404)
+        for token in ("", "faux", tv):
+            self.assertEqual(self.sync(link, {"data": "x"}, token)[0], 404)
+        self.assertEqual(self.sync(link, method="DELETE")[0], 404)
+        # Aucun jeton n'est gardé en clair.
+        with open(app.sync_path(link), encoding="utf-8") as f:
+            stored = f.read()
+        self.assertNotIn(tv, stored)
+        self.assertNotIn(phone, stored)
+        self.assertEqual(self.sync(link, token=phone, method="DELETE")[0], 200)
+        self.assertEqual(self.sync(link, token=tv)[0], 404)
+        self.assertEqual(self.sync(link, {"data": "x"}, phone)[0], 404)
+
+    def test_lien_limites(self):
+        app.SYNC_TRIES.clear()
+        for key in (None, "court", "k" * 44, "../" + "k" * 40):
+            self.assertEqual(self.sync("start", {"key": key})[0], 400)
+        self.assertEqual(self.sync("..%2Fapk", token="x")[0], 404)
+        _, tv = self.sync("start", {"key": "k" * 43})
+        # Périmé.
+        app.SYNC_CODES[tv["code"]]["expires"] = 0
+        self.assertEqual(self.sync(tv["id"], token=tv["token"])[0], 404)
+        self.assertEqual(self.sync("claim", {"code": tv["code"]})[0], 404)
+        # Deviner est vite bloqué, même avec le bon code ensuite.
+        _, tv = self.sync("start", {"key": "k" * 43})
+        wrong = "000000" if tv["code"] != "000000" else "000001"
+        found = [self.sync("claim", {"code": wrong})[0] for _ in range(app.LOGIN_MAX_TRIES)]
+        self.assertEqual(found[-1], 429)
+        self.assertEqual(self.sync("claim", {"code": tv["code"]})[0], 429)
+        # Un lien abandonné est oublié, un lien relevé est gardé.
+        link, token, phone, _ = self.pair()
+        os.utime(app.sync_path(link), (1, 1))
+        self.assertEqual(self.sync(link, token=token)[0], 200)
+        with app.LOCK:
+            app.sync_expire()
+        self.assertTrue(os.path.exists(app.sync_path(link)))
+        os.utime(app.sync_path(link), (1, 1))
+        with app.LOCK:
+            app.sync_expire()
+        self.assertFalse(os.path.exists(app.sync_path(link)))
+
+    def test_qr_code(self):
+        status, body = self.ask("/connexion")
+        self.assertEqual(status, 200)
+        self.assertIn(b"zappio://connexion", body)
+        target = json.loads(self.ask("/.well-known/assetlinks.json")[1])[0]["target"]
+        self.assertEqual(target["package_name"], "fr.zappio.zappio")
+        self.assertRegex(target["sha256_cert_fingerprints"][0], r"^([0-9A-F]{2}:){31}[0-9A-F]{2}$")
+
+
 if __name__ == "__main__":
     unittest.main()

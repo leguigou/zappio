@@ -2,13 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/availability.dart';
 import '../services/catalog.dart';
+import '../services/device_link.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/playlist_repository.dart';
 import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
+import '../tv/tv_connect_page.dart';
+import '../widgets/link_scope.dart';
 import '../widgets/update_card.dart';
+import 'connect_tv.dart';
 import 'playlist_actions.dart';
 import 'source_sheet.dart';
 
@@ -108,8 +112,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               children: [
                 const _Header(),
+                if (LinkScope.of(context)?.tv case final link?)
+                  _buildTvLink(link),
                 _buildPlaylist(),
                 _buildSources(),
+                if (LinkScope.of(context)?.phone case final link?)
+                  _buildPhoneLink(link),
                 _Card(
                   children: [
                     _Tile(
@@ -194,6 +202,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  static const _chevron = Padding(
+    padding: EdgeInsets.all(12),
+    child: Icon(Icons.chevron_right, color: ZColors.muted),
+  );
+
+  Widget _buildPhoneLink(PhoneLink link) => ListenableBuilder(
+    listenable: link,
+    builder: (context, _) => _Card(
+      children: [
+        _Tile(
+          icon: Icons.connected_tv,
+          title: switch (link.count) {
+            0 => 'Connecter une télé',
+            1 => 'Télé connectée',
+            final count => '$count télés connectées',
+          },
+          subtitle: link.count == 0
+              ? 'Y retrouver sources, favoris et vidéos commencées'
+              : link.hasFailed
+              ? 'Le dernier envoi a échoué, il sera retenté'
+              : 'Elle suit vos sources, favoris et vidéos commencées',
+          onTap: () => link.count == 0
+              ? connectTv(context, link)
+              : showTvs(context, link),
+          trailing: _chevron,
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildTvLink(TvLink link) => ListenableBuilder(
+    listenable: link,
+    builder: (context, _) => _Card(
+      children: [
+        _Tile(
+          icon: Icons.phonelink,
+          title: link.isLinked
+              ? 'Téléphone connecté'
+              : 'Connecter mon téléphone',
+          subtitle: !link.isLinked
+              ? 'Y reprendre ses sources, favoris et vidéos commencées'
+              : link.receivedAt == null
+              ? 'En attente de ses données'
+              : 'Dernier changement reçu : ${shortDate(link.receivedAt!)}',
+          onTap: () => link.isLinked
+              ? _confirmUnlink(link)
+              : TvConnectPage.open(context, link),
+          trailing: _chevron,
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _confirmUnlink(TvLink link) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Déconnecter le téléphone ?'),
+        content: const Text(
+          'Cette télé garde ses sources et ses favoris, mais ne suivra plus '
+          'les changements faits sur le téléphone.',
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Déconnecter'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await link.unlink();
   }
 
   Future<void> _showSource(PlaylistSource source) => showSource(

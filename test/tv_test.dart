@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zappio/app.dart';
 import 'package:zappio/services/availability.dart';
 import 'package:zappio/services/catalog.dart';
+import 'package:zappio/services/device_link.dart';
 import 'package:zappio/services/guide.dart';
 import 'package:zappio/services/playlist_repository.dart';
 import 'package:zappio/services/updates.dart';
@@ -93,7 +94,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   }
 
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(WidgetTester tester, {http.Client? linkClient}) async {
     answerQuestions(tester);
     // Une télé en 1080p.
     tester.view.physicalSize = const Size(1920, 1080);
@@ -123,6 +124,14 @@ void main() {
       ),
       device: () async => (wifi: true, network: 'Wi-Fi', freeBytes: 0),
     );
+    final link = linkClient == null
+        ? null
+        : TvLink(
+            catalog: catalog,
+            preferences: preferences,
+            client: linkClient,
+          );
+    if (link != null) addTearDown(link.dispose);
     addTearDown(guide.dispose);
     addTearDown(updates.dispose);
     addTearDown(availability.dispose);
@@ -133,6 +142,7 @@ void main() {
         updates: updates,
         availability: availability,
         isTv: true,
+        tvLink: link,
       ),
     );
     await settle(tester);
@@ -479,6 +489,46 @@ void main() {
     await settle(tester);
     expect(find.byType(EditableText), findsNothing);
     expect(catalog.sources.single.label, 'Salon');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('connecter un téléphone : code et QR code, puis confirmation', (
+    tester,
+  ) async {
+    var claimed = false;
+    await start(
+      tester,
+      linkClient: MockClient(
+        (request) async => request.method == 'POST'
+            ? http.Response(
+                '{"id":"${'a' * 32}","token":"t","code":"012345",'
+                '"expiresIn":600}',
+                201,
+              )
+            : claimed
+            ? http.Response('{"version":0,"data":null}', 200)
+            : http.Response('{"version":0}', 202),
+      ),
+    );
+    await tester.tap(find.text('Réglages'));
+    await settle(tester);
+    await tester.tap(find.text('Connecter mon téléphone'));
+    await settle(tester);
+    for (var i = 0; i < 40 && find.text('012 345').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(find.text('012 345'), findsOneWidget);
+    expect(focused(), 'Annuler');
+    claimed = true;
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(find.text('Téléphone connecté'), findsOneWidget);
+    expect(focused(), 'Terminer');
+    await press(tester, [ok]);
+    expect(find.text('En attente de ses données'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

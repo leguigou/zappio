@@ -18,7 +18,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # of the product and file versions while build-number is used as the build suffix.
 # Le numéro après le + augmente à chaque version. Il est parti de 2002 car la
 # 0.1.0 portait en réalité 2001.
-version: 0.9.5+2026
+version: 0.10.0+2027
 
 environment:
   sdk: ^3.14.4
@@ -52,6 +52,8 @@ dependencies:
   xml: ^7.2.0
   package_info_plus: ^10.2.2
   crypto: ^3.0.8
+  cryptography: ^2.9.0
+  qr: ^4.0.1
 
 dev_dependencies:
   flutter_test:

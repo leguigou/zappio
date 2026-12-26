@@ -6,6 +6,7 @@ import '../models/channel.dart';
 import 'channel_index.dart';
 import 'labels.dart';
 import 'playlist_repository.dart';
+import 'shared_data.dart';
 import 'video_library.dart';
 
 /// Une valeur de filtre et le nombre de chaînes concernées.
@@ -287,6 +288,138 @@ class Catalog extends ChangeNotifier {
     await _repository.delete(source.id);
     await _rebuild();
   });
+
+  /// Ce que le téléphone transmet à la télé.
+  SharedData get shared => SharedData(
+    sources: [
+      for (final source in _sources)
+        if (source.url case final url?)
+          (url: '$url', label: source.label, enabled: source.enabled),
+    ],
+    favorites: [..._favorites],
+    groups: {
+      for (final MapEntry(:key, :value) in _groups.entries) key: [...value],
+    },
+    positions: _seconds(_positions),
+    durations: _seconds(_durations),
+    watched: [..._watched],
+  );
+
+  static Map<String, int> _seconds(Map<String, Duration> times) =>
+      times.map((key, value) => MapEntry(key, value.inSeconds));
+
+  static void _merge(
+    Map<String, Duration> mine,
+    Map<String, int> before,
+    Map<String, int> after,
+  ) {
+    final merged = mergeMaps(_seconds(mine), before, after);
+    mine
+      ..clear()
+      ..addAll(merged.map((k, v) => MapEntry(k, Duration(seconds: v))));
+  }
+
+  /// Applique ce qui a changé sur le téléphone entre [before] et [after], sans
+  /// toucher à ce qui n'a été fait que sur cette télé.
+  Future<void> applyShared(SharedData before, SharedData after) =>
+      _exclusive(() async {
+        final changed = await _mergeSources(before.sources, after.sources);
+        void merge(List<String> mine, List<String> before, List<String> after) {
+          final merged = mergeLists(mine, before, after);
+          mine
+            ..clear()
+            ..addAll(merged);
+        }
+
+        merge(_favorites, before.favorites, after.favorites);
+        merge(_watched, before.watched, after.watched);
+        for (final name in {...before.groups.keys, ...after.groups.keys}) {
+          final merged = mergeLists(
+            [...?_groups[name]],
+            [...?before.groups[name]],
+            [...?after.groups[name]],
+          );
+          merged.isEmpty && !after.groups.containsKey(name)
+              ? _groups.remove(name)
+              : _groups[name] = merged.toSet();
+        }
+        _merge(_positions, before.positions, after.positions);
+        _merge(_durations, before.durations, after.durations);
+        await _repository.saveFavorites(_favorites);
+        await _repository.saveGroups(_groups);
+        await _repository.saveWatched(_watched);
+        await _repository.savePositions(_positions);
+        await _repository.saveDurations(_durations);
+        if (changed) {
+          await _rebuild();
+        } else if (_playlist case final playlist?) {
+          _sort(playlist.channels);
+          _applyFilters();
+        }
+      });
+
+  /// Renvoie `true` si les chaînes sont à relire.
+  Future<bool> _mergeSources(
+    List<SharedSource> before,
+    List<SharedSource> after,
+  ) async {
+    final old = {for (final s in before) s.url: s};
+    final wanted = {for (final s in after) s.url: s};
+    var changed = false;
+    for (final source in after) {
+      final index = _sources.indexWhere((s) => '${s.url}' == source.url);
+      if (index >= 0) {
+        if (old[source.url] == source) continue;
+        changed |= _sources[index].enabled != source.enabled;
+        _sources[index] = _sources[index].copyWith(
+          label: source.label,
+          enabled: source.enabled,
+        );
+      } else if (!old.containsKey(source.url)) {
+        final added = PlaylistSource(
+          id: _newId,
+          label: source.label,
+          url: parseUserUrl(source.url),
+          enabled: source.enabled,
+        );
+        _sources.add(added);
+        // Sans réponse, elle sera retentée avec l'actualisation quotidienne.
+        if (source.enabled) await _download([added]);
+        changed = true;
+      }
+    }
+    final removed = [
+      for (final source in _sources)
+        if (old.containsKey('${source.url}') &&
+            !wanted.containsKey('${source.url}'))
+          source,
+    ];
+    // Un téléphone qui n'a que des fichiers ne vide pas la télé.
+    if (removed.length == _sources.length) removed.clear();
+    for (final source in removed) {
+      _sources.remove(source);
+      await _repository.delete(source.id);
+      changed = true;
+    }
+    if (!listEquals([...old.keys], [...wanted.keys])) {
+      final order = [...wanted.keys];
+      int rank(PlaylistSource source) =>
+          switch (order.indexOf('${source.url}')) {
+            -1 => order.length + _sources.indexOf(source),
+            final index => index,
+          };
+      final sorted = [..._sources]..sort((a, b) => rank(a).compareTo(rank(b)));
+      changed |= !listEquals(sorted, _sources);
+      _sources = sorted;
+    }
+    // Jamais de télé sans aucune chaîne.
+    if (_sources.isNotEmpty && !_sources.any((s) => s.enabled)) {
+      _sources[0] = _sources[0].copyWith(enabled: true);
+      changed = true;
+    }
+    await _repository.saveSources(_sources);
+    return changed;
+  }
 
   void _keepOne(PlaylistSource source) {
     if (_sources.any((s) => s.enabled && s.id != source.id)) return;

@@ -4,10 +4,12 @@ import 'screens/shell.dart';
 import 'services/availability.dart';
 import 'services/catalog.dart';
 import 'services/device.dart';
+import 'services/device_link.dart';
 import 'services/guide.dart';
 import 'services/updates.dart';
 import 'theme.dart';
 import 'tv/tv_shell.dart';
+import 'widgets/link_scope.dart';
 
 class ZappioApp extends StatelessWidget {
   const ZappioApp({
@@ -17,6 +19,8 @@ class ZappioApp extends StatelessWidget {
     required this.updates,
     required this.availability,
     this.isTv = false,
+    this.tvLink,
+    this.phoneLink,
   });
 
   final Catalog catalog;
@@ -27,6 +31,10 @@ class ZappioApp extends StatelessWidget {
   /// Interface à la télécommande.
   final bool isTv;
 
+  /// Lien entre téléphone et télé, selon l'appareil.
+  final TvLink? tvLink;
+  final PhoneLink? phoneLink;
+
   @override
   Widget build(BuildContext context) => GuideScope(
     guide: guide,
@@ -34,23 +42,27 @@ class ZappioApp extends StatelessWidget {
       availability: availability,
       child: DeviceScope(
         isTv: isTv,
-        child: MaterialApp(
-          title: 'Zappio',
-          debugShowCheckedModeBanner: false,
-          theme: isTv ? zappioTvTheme() : zappioTheme(),
-          home: isTv
-              ? TvShell(
-                  catalog: catalog,
-                  guide: guide,
-                  updates: updates,
-                  availability: availability,
-                )
-              : Shell(
-                  catalog: catalog,
-                  guide: guide,
-                  updates: updates,
-                  availability: availability,
-                ),
+        child: LinkScope(
+          tv: tvLink,
+          phone: phoneLink,
+          child: MaterialApp(
+            title: 'Zappio',
+            debugShowCheckedModeBanner: false,
+            theme: isTv ? zappioTvTheme() : zappioTheme(),
+            home: isTv
+                ? TvShell(
+                    catalog: catalog,
+                    guide: guide,
+                    updates: updates,
+                    availability: availability,
+                  )
+                : Shell(
+                    catalog: catalog,
+                    guide: guide,
+                    updates: updates,
+                    availability: availability,
+                  ),
+          ),
         ),
       ),
     ),

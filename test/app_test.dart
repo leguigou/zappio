@@ -12,8 +12,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zappio/app.dart';
 import 'package:zappio/models/channel.dart';
+import 'package:zappio/screens/settings_screen.dart';
 import 'package:zappio/services/availability.dart';
 import 'package:zappio/services/catalog.dart';
+import 'package:zappio/services/device_link.dart';
 import 'package:zappio/services/diagnostics.dart';
 import 'package:zappio/services/guide.dart';
 import 'package:zappio/services/guide_store.dart';
@@ -143,7 +145,7 @@ void main() {
   }
 
   /// Ouvre l'application avec la playlist déjà importée.
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(WidgetTester tester, {PhoneLink? link}) async {
     tester.view.physicalSize = const Size(400, 860);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -156,6 +158,7 @@ void main() {
         guide: guide,
         updates: updates,
         availability: availability,
+        phoneLink: link,
       ),
     );
     await settle(tester);
@@ -1063,5 +1066,68 @@ void main() {
     expect(find.byTooltip('Supprimer le groupe'), findsNothing);
     expect(catalog.favorites(), hasLength(1));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('connecter une télé : par le code, ou son QR code', (
+    tester,
+  ) async {
+    final asked = <(String, String)>[];
+    final link = PhoneLink(
+      catalog: catalog,
+      preferences: await SharedPreferences.getInstance(),
+      client: MockClient((request) async {
+        asked.add((request.method, request.body));
+        if (request.body.contains('111111')) {
+          return http.Response('{"error":"code inconnu"}', 404);
+        }
+        return http.Response(
+          '{"id":"${'a' * 32}","token":"t","key":"${'k' * 43}","version":1}',
+          200,
+        );
+      }),
+    );
+    await start(tester, link: link);
+    await tap(tester, find.byTooltip('Réglages'));
+    await tester.scrollUntilVisible(
+      find.text('Connecter une télé'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tap(tester, find.text('Connecter une télé'));
+    await tester.enterText(find.byType(TextField), '12');
+    await tap(tester, find.text('Connecter'));
+    expect(find.text('Le code a six chiffres.'), findsOneWidget);
+    expect(asked, isEmpty);
+    await tester.enterText(find.byType(TextField), '111111');
+    await tap(tester, find.text('Connecter'));
+    expect(find.textContaining('n’est pas ou plus valable'), findsOneWidget);
+    expect(link.count, 0);
+    await tap(tester, find.text('Annuler'));
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+
+    // Le QR code ouvre Zappio, qui demande toujours l'accord.
+    asked.clear();
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'zappio/link',
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall('open', 'zappio://connexion#222222.${'k' * 43}'),
+      ),
+      (_) {},
+    );
+    await settle(tester);
+    expect(find.text('Connecter cette télé ?'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(asked, isEmpty);
+    await tap(tester, find.text('Annuler'));
+    expect(asked, isEmpty);
+    expect(link.count, 0);
+    expect(tester.takeException(), isNull);
+    link.dispose();
   });
 }

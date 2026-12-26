@@ -20,6 +20,18 @@ Un seul service (une image, un conteneur) qui sert deux choses :
      GET  /tele/latest.json, /tele/latest.apk → pour l'auto-update des télés
      POST /tele/upload   → dépôt, comme /apk/upload
 
+4. Le lien entre un téléphone et une télé
+     POST   /sync/start  → la télé reçoit un code à 6 chiffres et un jeton
+     POST   /sync/claim  → le téléphone échange le code contre son jeton
+     POST   /sync/<id>   → le téléphone envoie ses données, déjà chiffrées
+     GET    /sync/<id>   → la télé les relève
+     DELETE /sync/<id>   → l'un ou l'autre rompt le lien
+     GET    /connexion   → page du QR code, si Zappio ne s'est pas ouvert seul
+     GET    /.well-known/assetlinks.json → autorise Zappio à ouvrir ce QR code
+
+Les données sont chiffrées pour la télé : le serveur ne garde que du texte
+illisible, et l'empreinte des jetons plutôt que les jetons.
+
 Le dépôt est protégé par un code saisi une fois (cookie signé HMAC, 30 jours).
 Sans APK_CODE configuré, le dépôt répond 503 « non configuré » (fail-closed),
 sauf si APK_PUBLIC=1 : le dépôt est alors ouvert à tous, sans code.
@@ -36,6 +48,7 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import shutil
 import threading
 import time
@@ -69,6 +82,21 @@ LOGIN_MAX_TRIES = 10
 LOGIN_WINDOW_S = 900
 LOGIN_TRIES = {}
 MAX_APK_BYTES = 200 * 1024 * 1024
+
+SYNC_DIR = os.path.join(DATA_DIR, "sync")
+SYNC_CODE_S = 600
+SYNC_MAX_BYTES = 1024 * 1024
+SYNC_MAX_LINKS = 500
+# Un lien que ni la télé ni le téléphone n'utilisent plus est oublié.
+SYNC_KEEP_S = 180 * 86400
+# Codes en attente, en mémoire : un redémarrage oblige à en demander un autre.
+SYNC_CODES = {}
+SYNC_TRIES = {}
+SYNC_ID = re.compile(r"[0-9a-f]{32}")
+SYNC_KEY = re.compile(r"[A-Za-z0-9_-]{43}")
+# Application autorisée à ouvrir /connexion : son nom et sa signature.
+ANDROID_PACKAGE = "fr.zappio.zappio"
+ANDROID_CERT = "b86a8bb7cb2bcf6cfc657d1f929c2b95b2d67f77211de6fdee821a5d1adef7f1"
 # Extensions servies depuis site/ (tout le reste est 404 : pas de .py, .env…).
 SITE_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -355,6 +383,54 @@ def prune_apks():
             meta.pop(name, None)
         save_json(APK_INDEX, meta)
     print(f"{len(removed)} ancien(s) APK supprime(s), {APK_KEEP} conserve(s)", flush=True)
+
+
+def token_hash(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def sync_path(link):
+    return os.path.join(SYNC_DIR, f"{link}.json")
+
+
+def sync_allowed(bucket, most):
+    """Compte un essai. Faux s'il y en a eu trop dans la fenêtre."""
+    with LOCK:
+        limit = time.time() - LOGIN_WINDOW_S
+        for key in [k for k, dates in SYNC_TRIES.items() if dates[-1] < limit]:
+            del SYNC_TRIES[key]
+        dates = [d for d in SYNC_TRIES.get(bucket, []) if d >= limit]
+        if len(dates) >= most:
+            return False
+        SYNC_TRIES[bucket] = dates + [time.time()]
+        return True
+
+
+def sync_expire():
+    """Oublie les codes périmés et les liens abandonnés. À appeler sous LOCK."""
+    for code in [c for c, p in SYNC_CODES.items() if p["expires"] < time.time()]:
+        del SYNC_CODES[code]
+    links = []
+    for name in os.listdir(SYNC_DIR) if os.path.isdir(SYNC_DIR) else []:
+        full = os.path.join(SYNC_DIR, name)
+        if name.endswith(".json") and time.time() - os.path.getmtime(full) > SYNC_KEEP_S:
+            os.unlink(full)
+        elif name.endswith(".json"):
+            links.append(name)
+    return len(links)
+
+
+def render_connect():
+    """Ce que montre le QR code quand Android ouvre le navigateur."""
+    return page(f"""<main style="max-width:26rem;margin:12vh auto;padding:0 1.2rem;text-align:center">
+<h1>Connecter la télé</h1>
+<p>Ouvre {html.escape(APP_NAME)} sur ce téléphone pour terminer.</p>
+<p><a id="open" href="zappio://connexion" style="display:inline-block;padding:.9rem 1.4rem;border-radius:1rem;
+background:#dafc12;color:#060607;font-weight:700;text-decoration:none">Ouvrir {html.escape(APP_NAME)}</a></p>
+<p>Rien ne s'ouvre ? Dans {html.escape(APP_NAME)}, va dans Réglages, puis « Connecter une télé »,
+et tape le code affiché par la télé.</p>
+<p><a href="/apk/latest.apk">Installer {html.escape(APP_NAME)}</a></p></main>
+<script>document.getElementById("open").href = "zappio://connexion" + location.hash;</script>""", "Connecter la télé")
 
 
 def render_login(error=""):
@@ -681,6 +757,24 @@ class Handler(BaseHTTPRequestHandler):
             self.send_apk(full, name)
             return
 
+        if path.startswith("/sync/"):
+            self.sync_pull(path[len("/sync/"):], query)
+            return
+        if path == "/connexion":
+            self.reply_html(200, render_connect())
+            return
+        if path == "/.well-known/assetlinks.json":
+            self.reply(200, [{
+                "relation": ["delegate_permission/common.handle_all_urls"],
+                "target": {
+                    "namespace": "android_app",
+                    "package_name": ANDROID_PACKAGE,
+                    "sha256_cert_fingerprints": [
+                        ":".join(re.findall("..", ANDROID_CERT.upper()))],
+                },
+            }])
+            return
+
         # Version télé (Chromecast / Android TV) : hors dépôt /apk, pour que
         # latest.apk et latest.json restent ceux des téléphones.
         if path == "/tele/latest.json":
@@ -832,7 +926,140 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(500, {"error": f"le service ne peut pas écrire dans {TELE_DIR}"})
             return
 
+        if path == "/sync/start":
+            self.sync_start()
+            return
+        if path == "/sync/claim":
+            self.sync_claim()
+            return
+        if path.startswith("/sync/"):
+            self.sync_push(path[len("/sync/"):])
+            return
+
         self.reply(404, {"error": "route inconnue"})
+
+    # ----------------------------------------------------------------- DELETE
+    def do_DELETE(self):
+        path = self.path.split("?")[0].rstrip("/")
+        link = path[len("/sync/"):] if path.startswith("/sync/") else ""
+        with LOCK:
+            found = self.sync_link(link, "tv", "phone")
+            if found:
+                os.unlink(sync_path(link))
+        self.reply(200 if found else 404, {"ok": bool(found)})
+
+    # --------------------------------------------------- Lien téléphone / télé
+    def read_json(self):
+        """Corps de la requête, ou None après avoir répondu à l'erreur."""
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            length = 0
+        if not 0 < length <= SYNC_MAX_BYTES:
+            self.close_connection = True
+            self.reply(413 if length > 0 else 400, {"error": "taille refusée"})
+            return None
+        try:
+            body = json.loads(self.rfile.read(length))
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            self.reply(400, {"error": "demande illisible"})
+            return None
+        return body
+
+    def sync_link(self, link, *roles):
+        """Le lien [link], si le jeton reçu est celui d'un de ces [roles]."""
+        if not SYNC_ID.fullmatch(link):
+            return None
+        found = load_index(sync_path(link))
+        sent = token_hash(self.headers.get("X-Sync-Token", ""))
+        return found if any(hmac.compare_digest(sent, found.get(r, "")) for r in roles) else None
+
+    def sync_start(self):
+        body = self.read_json()
+        if body is None:
+            return
+        key = body.get("key")
+        if not isinstance(key, str) or not SYNC_KEY.fullmatch(key):
+            self.reply(400, {"error": "clé invalide"})
+            return
+        if not sync_allowed(("start", self.client_ip()), 30):
+            self.reply(429, {"error": "trop de demandes"})
+            return
+        token = secrets.token_urlsafe(32)
+        with LOCK:
+            if sync_expire() >= SYNC_MAX_LINKS or len(SYNC_CODES) >= SYNC_MAX_LINKS:
+                self.reply(503, {"error": "trop de télés connectées"})
+                return
+            code = f"{secrets.randbelow(10 ** 6):06d}"
+            while code in SYNC_CODES:
+                code = f"{secrets.randbelow(10 ** 6):06d}"
+            link = secrets.token_hex(16)
+            SYNC_CODES[code] = {"id": link, "key": key, "tv": token_hash(token),
+                                "expires": time.time() + SYNC_CODE_S}
+        self.reply(201, {"id": link, "code": code, "token": token, "expiresIn": SYNC_CODE_S})
+
+    def sync_claim(self):
+        body = self.read_json()
+        if body is None:
+            return
+        # Un code à 6 chiffres se devine : peu d'essais par adresse, et une
+        # limite commune contre ceux qui en changent.
+        if not (sync_allowed(("claim", self.client_ip()), LOGIN_MAX_TRIES) and sync_allowed(("claim",), 300)):
+            self.log_message("connexion d'une tele bloquee (trop d'essais)")
+            self.reply(429, {"error": "trop d'essais"})
+            return
+        token = secrets.token_urlsafe(32)
+        with LOCK:
+            sync_expire()
+            # Retiré aussitôt : un code ne sert qu'une fois.
+            pending = SYNC_CODES.pop(str(body.get("code")), None)
+            if pending:
+                os.makedirs(SYNC_DIR, exist_ok=True)
+                save_json(sync_path(pending["id"]), {
+                    "key": pending["key"], "tv": pending["tv"], "phone": token_hash(token),
+                    "version": 0, "data": None})
+        if not pending:
+            self.reply(404, {"error": "code inconnu ou périmé"})
+            return
+        self.reply(200, {"id": pending["id"], "key": pending["key"], "token": token})
+
+    def sync_push(self, link):
+        body = self.read_json()
+        if body is None:
+            return
+        data = body.get("data")
+        if not isinstance(data, str) or not data:
+            self.reply(400, {"error": "données absentes"})
+            return
+        with LOCK:
+            found = self.sync_link(link, "phone")
+            if found:
+                found.update(version=found["version"] + 1, data=data)
+                save_json(sync_path(link), found)
+        if not found:
+            self.reply(404, {"error": "lien rompu"})
+            return
+        self.reply(200, {"version": found["version"]})
+
+    def sync_pull(self, link, query):
+        with LOCK:
+            found = self.sync_link(link, "tv")
+            if found:
+                # Encore utilisé : à garder.
+                os.utime(sync_path(link))
+            sent = token_hash(self.headers.get("X-Sync-Token", ""))
+            waiting = any(p["id"] == link and hmac.compare_digest(sent, p["tv"]) and p["expires"] > time.time()
+                          for p in SYNC_CODES.values())
+        if waiting:
+            self.reply(202, {"version": 0})
+        elif not found:
+            self.reply(404, {"error": "lien rompu"})
+        else:
+            since = (parse_qs(query).get("since") or ["0"])[0]
+            fresh = str(found["version"]) != since
+            self.reply(200, {"version": found["version"], "data": found["data"] if fresh else None})
 
     def login(self):
         ip = self.client_ip()
@@ -985,4 +1212,6 @@ if __name__ == "__main__":
     preflight()
     os.makedirs(APK_DIR, exist_ok=True)
     prune_apks()
+    with LOCK:
+        sync_expire()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
