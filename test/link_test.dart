@@ -185,6 +185,22 @@ void main() {
     expect(its.sources, hasLength(3));
   });
 
+  test('un téléphone sans adresse ne prive pas la télé de chaînes', () async {
+    final (its, _) = await device([a]);
+    await its.applyShared(
+      const SharedData(sources: [(url: a, label: 'A', enabled: true)]),
+      const SharedData(),
+    );
+    expect(its.sources, hasLength(1));
+    expect(its.channels, hasLength(1));
+    // La seule source de la télé, désactivée sur le téléphone, y reste active.
+    await its.applyShared(
+      const SharedData(sources: [(url: a, label: 'A', enabled: true)]),
+      const SharedData(sources: [(url: a, label: 'A', enabled: false)]),
+    );
+    expect(its.sources.single.enabled, isTrue);
+  });
+
   test(
     'ancien serveur ou panne : dit clairement, sans perdre le lien',
     () async {
