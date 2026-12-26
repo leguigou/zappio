@@ -77,8 +77,12 @@ class _LiveTabState extends State<LiveTab> {
                       tooltip: 'Réglages',
                       iconSize: 28,
                       icon: const Icon(Icons.settings_outlined),
-                      onPressed: () =>
-                          SettingsScreen.open(context, catalog, widget.updates),
+                      onPressed: () => SettingsScreen.open(
+                        context,
+                        catalog,
+                        widget.updates,
+                        onExplore: widget.onExplore,
+                      ),
                     ),
                   ],
                 ),

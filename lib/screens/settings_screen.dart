@@ -18,19 +18,28 @@ class SettingsScreen extends StatefulWidget {
     super.key,
     required this.catalog,
     required this.updates,
+    required this.onExplore,
   });
 
   final Catalog catalog;
   final Updates updates;
 
+  /// Ouvre la liste des chaînes.
+  final VoidCallback onExplore;
+
   static Future<void> open(
     BuildContext context,
     Catalog catalog,
-    Updates updates,
-  ) => Navigator.push(
+    Updates updates, {
+    required VoidCallback onExplore,
+  }) => Navigator.push(
     context,
     MaterialPageRoute<void>(
-      builder: (_) => SettingsScreen(catalog: catalog, updates: updates),
+      builder: (_) => SettingsScreen(
+        catalog: catalog,
+        updates: updates,
+        onExplore: onExplore,
+      ),
     ),
   );
 
@@ -172,6 +181,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _showSource(PlaylistSource source) => showSource(
+    context,
+    _catalog,
+    source,
+    onExplore: () {
+      Navigator.pop(context);
+      widget.onExplore();
+    },
+  );
+
   Widget _buildSources() {
     final backups = _catalog.index?.updatedAt;
     return _Card(
@@ -183,7 +202,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 : Icons.dns_outlined,
             title: source.label,
             subtitle: _describe(source),
-            onTap: () => showSource(context, _catalog, source),
+            onTap: () => _showSource(source),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -204,7 +223,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tooltip: 'Options de ${source.label}',
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.more_vert, color: ZColors.muted),
-                  onPressed: () => showSource(context, _catalog, source),
+                  onPressed: () => _showSource(source),
                 ),
               ],
             ),

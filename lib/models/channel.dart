@@ -47,6 +47,7 @@ class Channel {
     this.logo,
     this.categories = const [],
     this.aliases = const [],
+    this.origins = const {},
   });
 
   final String name;
@@ -60,6 +61,26 @@ class Channel {
   /// Clés des autres versions regroupées ici. Un favori enregistré avant le
   /// regroupement, ou sous une autre version, est ainsi retrouvé.
   final List<String> aliases;
+
+  /// Sources de l'utilisateur où figure la chaîne.
+  final Set<int> origins;
+
+  Channel copyWith({
+    String? name,
+    List<StreamSource>? sources,
+    String? tvgId,
+    Uri? logo,
+    List<String>? aliases,
+    Set<int>? origins,
+  }) => Channel(
+    name: name ?? this.name,
+    sources: sources ?? this.sources,
+    tvgId: tvgId ?? this.tvgId,
+    logo: logo ?? this.logo,
+    categories: categories,
+    aliases: aliases ?? this.aliases,
+    origins: origins ?? this.origins,
+  );
 
   /// Clé des favoris. L'URL d'une chaîne change souvent, son identifiant non :
   /// on ne se rabat sur l'URL que faute d'identifiant.

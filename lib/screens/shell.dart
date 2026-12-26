@@ -11,6 +11,7 @@ import '../services/picture_in_picture.dart';
 import '../services/player_session.dart';
 import '../services/time_shift.dart';
 import '../services/updates.dart';
+import '../services/video_check.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import 'diagnostic_sheet.dart';
@@ -52,6 +53,9 @@ class _ShellState extends State<Shell> {
     findPicture: findPicture,
     onStarted: widget.availability.played,
     onFailed: widget.availability.failed,
+    isRecorded: isRecorded,
+    savedPosition: _catalog.positionOf,
+    onPosition: _catalog.savePosition,
     newTimeShift: (source, height) =>
         TimeShift(source: source, height: height, directory: _pauses),
   );

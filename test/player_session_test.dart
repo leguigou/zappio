@@ -63,9 +63,13 @@ void main() {
   late PlayerSession session;
   late Duration position;
   late _FakeShift shift;
+  final positions = <Duration?>[];
 
   setUp(() {
     vlc.opened.clear();
+    vlc.sought.clear();
+    vlc.seekable = true;
+    positions.clear();
     position = Duration.zero;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler(
@@ -80,11 +84,16 @@ void main() {
     WidgetTester tester, {
     StreamQuality? quality,
     Future<Uri?> Function(StreamSource, StreamQuality)? findPicture,
+    bool recorded = false,
+    Duration? saved,
   }) async {
     session = PlayerSession(
       onOpened: (_) {},
       quality: quality ?? StreamQuality.auto,
       findPicture: findPicture,
+      isRecorded: (_) async => recorded,
+      savedPosition: (_) => saved,
+      onPosition: (_, position) => positions.add(position),
       newTimeShift: (_, _) => shift = _FakeShift(),
     );
     addTearDown(session.dispose);
@@ -297,6 +306,107 @@ void main() {
     await freeze(tester, 12);
     expect(vlc.opened, hasLength(1));
     await finish(tester);
+  });
+
+  /// VLC annonce la position et la durée d'une vidéo de dix minutes.
+  Future<void> watch(WidgetTester tester, int from, int seconds) async {
+    for (var i = 1; i <= seconds; i++) {
+      vlc.emit(
+        VlcMediaEventType.timeChanged,
+        isPlaying: true,
+        position: Duration(seconds: from + i),
+        duration: const Duration(minutes: 10),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+  }
+
+  testWidgets('vidéo : se déplacer, faire une pause, aller au bout', (
+    tester,
+  ) async {
+    await begin(tester, recorded: true);
+    session.open(_other);
+    await started(tester);
+    expect(session.isVideo, isFalse);
+    await watch(tester, 0, 60);
+    expect(session.isVideo && session.canSeek, isTrue);
+
+    session.seekBy(const Duration(seconds: 10));
+    session.seekBy(const Duration(seconds: 10));
+    session.seek(const Duration(hours: 1));
+    session.seek(const Duration(seconds: 300));
+    expect(vlc.sought.map((d) => d.inSeconds), [70, 80, 600, 300]);
+    await watch(tester, 300, 3);
+
+    // Une pause ordinaire, sans copie ni retard sur le direct.
+    session.togglePlay();
+    vlc.emit(VlcMediaEventType.paused);
+    await tester.pump(const Duration(seconds: 40));
+    expect(session.isPaused, isFalse);
+    expect(session.behind, isNull);
+    expect(positions.last, const Duration(seconds: 303));
+    session.togglePlay();
+    expect(vlc.opened, hasLength(1));
+
+    // Changer de qualité garde l'endroit.
+    session.setQuality(StreamQuality.low);
+    expect(session.isFinished, isFalse);
+    await started(tester);
+    expect(vlc.opened.last.options, contains(':start-time=303'));
+
+    await watch(tester, 590, 5);
+    vlc.emit(VlcMediaEventType.ended);
+    await tester.pump();
+    expect(session.isFinished, isTrue);
+    expect(session.failure, isNull);
+    expect(session.isWaiting, isFalse);
+    expect(positions.last, isNull);
+
+    session.togglePlay();
+    await started(tester);
+    expect(session.isFinished, isFalse);
+    expect(vlc.opened.last.options.join(), isNot(contains('start-time')));
+  });
+
+  testWidgets('vidéo : reprend où elle s’était arrêtée', (tester) async {
+    await begin(tester, recorded: true, saved: const Duration(seconds: 200));
+    vlc.seekable = false;
+    session.open(_other);
+    await started(tester);
+    expect(vlc.opened.last.options, contains(':start-time=200'));
+    expect(session.notice, 'Reprise à 3:20');
+    await watch(tester, 200, 5);
+    // Le serveur ne permet pas de se déplacer.
+    expect(session.isVideo, isTrue);
+    expect(session.canSeek, isFalse);
+
+    // Coupée en route : ce n'est pas la fin.
+    vlc.emit(VlcMediaEventType.ended);
+    await tester.pump();
+    expect(session.isFinished, isFalse);
+    session.close();
+    expect(session.channel, isNull);
+  });
+
+  testWidgets('un direct qui annonce une durée reste un direct', (
+    tester,
+  ) async {
+    await begin(tester);
+    session.open(_other);
+    await started(tester);
+    await watch(tester, 0, 60);
+    expect(session.isVideo, isFalse);
+    session.seekBy(const Duration(seconds: 10));
+    expect(vlc.sought, isEmpty);
+    expect(positions, isEmpty);
+    session.setQuality(StreamQuality.low);
+    await started(tester);
+    expect(vlc.opened.last.options.join(), isNot(contains('start-time')));
+    await watch(tester, 0, 2);
+    session.togglePlay();
+    vlc.emit(VlcMediaEventType.paused);
+    await tester.pump();
+    expect(session.isPaused, isTrue);
   });
 
   testWidgets('la pause n’est pas une coupure', (tester) async {

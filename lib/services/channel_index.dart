@@ -272,12 +272,9 @@ class IndexReader {
       ];
       if (found.length > 1) return channel;
       if (found.isEmpty) continue;
-      return Channel(
+      return channel.copyWith(
         name: found.single['name'] as String,
         tvgId: found.single['id'] as String,
-        logo: channel.logo,
-        categories: channel.categories,
-        sources: channel.sources,
         aliases: [channel.key, ...channel.aliases],
       );
     }
@@ -295,13 +292,9 @@ class IndexReader {
     }
     final backups = _backups(channel, id);
     if (backups.isEmpty && logo == channel.logo) return channel;
-    return Channel(
-      name: channel.name,
-      tvgId: channel.tvgId,
+    return channel.copyWith(
       logo: logo,
-      categories: channel.categories,
       sources: [...channel.sources, ...backups],
-      aliases: channel.aliases,
     );
   }
 

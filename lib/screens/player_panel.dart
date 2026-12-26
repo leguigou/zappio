@@ -13,6 +13,7 @@ import '../services/system_volume.dart';
 import '../theme.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
+import '../widgets/video_progress.dart';
 import '../widgets/volume_cone.dart';
 import 'quality_sheet.dart';
 
@@ -390,51 +391,87 @@ class _VideoSurfaceState extends State<_VideoSurface> {
           ),
         ),
       ),
+      if (session.canSeek)
+        Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 88,
+            children: [
+              _seekButton(-10, Icons.replay_10, 'Reculer de 10 secondes'),
+              _seekButton(10, Icons.forward_10, 'Avancer de 10 secondes'),
+            ],
+          ),
+        ),
+      if (session.isFinished)
+        Center(
+          child: FilledButton.icon(
+            onPressed: session.togglePlay,
+            icon: const Icon(Icons.replay),
+            label: const Text('Revoir'),
+          ),
+        ),
       Align(
         alignment: Alignment.bottomCenter,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              if (started) ...[
-                _PlayButton(session: session, size: 32),
-                IconButton(
-                  tooltip: session.muted ? 'Remettre le son' : 'Couper le son',
-                  icon: Icon(
-                    session.muted ? Icons.volume_off : Icons.volume_up,
-                    shadows: _shadow,
+              if (session.controller case final controller?
+                  when session.isVideo)
+                VideoProgress(
+                  key: ObjectKey(controller),
+                  session: session,
+                  controller: controller,
+                  onActivity: _keepControls,
+                ),
+              Row(
+                children: [
+                  if (started) ...[
+                    _PlayButton(session: session, size: 32),
+                    IconButton(
+                      tooltip: session.muted
+                          ? 'Remettre le son'
+                          : 'Couper le son',
+                      icon: Icon(
+                        session.muted ? Icons.volume_off : Icons.volume_up,
+                        shadows: _shadow,
+                      ),
+                      iconSize: 28,
+                      color: Colors.white,
+                      onPressed: session.toggleMute,
+                    ),
+                  ],
+                  const Spacer(),
+                  if (started)
+                    IconButton(
+                      tooltip: 'Fenêtre flottante',
+                      icon: const Icon(
+                        Icons.picture_in_picture_alt,
+                        shadows: _shadow,
+                      ),
+                      iconSize: 26,
+                      color: Colors.white,
+                      onPressed: widget.onPictureInPicture,
+                    ),
+                  // Aussi pendant l'attente ou en panne : c'est là qu'on veut
+                  // essayer une autre qualité.
+                  _QualityButton(session: session),
+                  IconButton(
+                    tooltip: fullscreen
+                        ? 'Quitter le plein écran'
+                        : 'Plein écran',
+                    icon: Icon(
+                      fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                      shadows: _shadow,
+                    ),
+                    iconSize: 32,
+                    color: Colors.white,
+                    onPressed: () => session.setMode(
+                      fullscreen ? PlayerMode.expanded : PlayerMode.fullscreen,
+                    ),
                   ),
-                  iconSize: 28,
-                  color: Colors.white,
-                  onPressed: session.toggleMute,
-                ),
-              ],
-              const Spacer(),
-              if (started)
-                IconButton(
-                  tooltip: 'Fenêtre flottante',
-                  icon: const Icon(
-                    Icons.picture_in_picture_alt,
-                    shadows: _shadow,
-                  ),
-                  iconSize: 26,
-                  color: Colors.white,
-                  onPressed: widget.onPictureInPicture,
-                ),
-              // Aussi pendant l'attente ou en panne : c'est là qu'on veut
-              // essayer une autre qualité.
-              _QualityButton(session: session),
-              IconButton(
-                tooltip: fullscreen ? 'Quitter le plein écran' : 'Plein écran',
-                icon: Icon(
-                  fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-                  shadows: _shadow,
-                ),
-                iconSize: 32,
-                color: Colors.white,
-                onPressed: () => session.setMode(
-                  fullscreen ? PlayerMode.expanded : PlayerMode.fullscreen,
-                ),
+                ],
               ),
             ],
           ),
@@ -442,6 +479,14 @@ class _VideoSurfaceState extends State<_VideoSurface> {
       ),
     ];
   }
+
+  Widget _seekButton(int seconds, IconData icon, String tooltip) => IconButton(
+    tooltip: tooltip,
+    icon: Icon(icon, shadows: _shadow),
+    iconSize: 40,
+    color: Colors.white,
+    onPressed: () => session.seekBy(Duration(seconds: seconds)),
+  );
 
   Widget _buildFailure(String message) {
     final notes = {for (final source in widget.channel.sources) ...source.notes}
@@ -561,6 +606,8 @@ class _PlayButton extends StatelessWidget {
       icon: Icon(
         failed
             ? Icons.refresh
+            : session.isFinished
+            ? Icons.replay
             : session.isPlaying
             ? Icons.pause
             : Icons.play_arrow,

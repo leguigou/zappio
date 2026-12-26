@@ -95,6 +95,7 @@ Channel _merge(List<Channel> group) {
     logo: group.map((c) => c.logo).nonNulls.firstOrNull,
     categories: {for (final c in group) ...c.categories}.toList(),
     sources: [for (final (_, source) in sources) source],
+    origins: {for (final c in group) ...c.origins},
     aliases: {
       ...first.aliases,
       for (final c in group.skip(1)) ...[c.key, ...c.aliases],

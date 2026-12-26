@@ -84,12 +84,24 @@ class _ExploreTabState extends State<ExploreTab> {
     if (choice != null) _catalog.selectCountry(choice.value);
   }
 
+  Future<void> _pickOrigin() async {
+    final choice = await pickFacet(
+      context,
+      title: 'Rechercher une source',
+      allLabel: 'Toutes les sources',
+      facets: _catalog.origins,
+      selected: _catalog.origin == null ? null : '${_catalog.origin!.id}',
+    );
+    if (choice != null) _catalog.selectOrigin(choice.value);
+  }
+
   @override
   Widget build(BuildContext context) {
     final availability = AvailabilityScope.of(context);
     final channels = availability.shown(_catalog.visible);
     final country = _catalog.country;
     final category = _catalog.category;
+    final origin = _catalog.origin;
     return SafeArea(
       bottom: false,
       child: Column(
@@ -118,6 +130,12 @@ class _ExploreTabState extends State<ExploreTab> {
           ),
           PillRow(
             children: [
+              if (_catalog.origins.length > 1)
+                PillChip(
+                  selected: origin != null,
+                  onTap: _pickOrigin,
+                  child: Text(origin?.label ?? 'Source'),
+                ),
               if (_catalog.countries.isNotEmpty)
                 PillChip(
                   selected: country != null,

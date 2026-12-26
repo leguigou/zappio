@@ -508,6 +508,11 @@ void main() {
       await act(find.text(answer).last);
     }
     expect(catalog.sources.single.label, 'Ma liste');
+
+    await act(find.byTooltip('Options de Ma liste'));
+    await act(find.text('Voir ses chaînes'));
+    expect(find.text('Explorer'), findsNWidgets(2));
+    expect(find.text('1 chaîne'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

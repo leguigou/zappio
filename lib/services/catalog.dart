@@ -51,6 +51,7 @@ class Catalog extends ChangeNotifier {
   String _query = '';
   String? _category;
   String? _country;
+  int? _origin;
 
   Playlist? get playlist => _playlist;
   bool get loading => _loading;
@@ -70,8 +71,22 @@ class Catalog extends ChangeNotifier {
   String get query => _query;
   String? get category => _category;
   String? get country => _country;
+
+  /// Seule source affichée, ou `null` pour toutes.
+  PlaylistSource? get origin =>
+      _sources.where((s) => s.id == _origin).firstOrNull;
+
+  /// Les sources actives, avec leur nombre de chaînes.
+  List<Facet> get origins => [
+    for (final source in _sources)
+      if (source.enabled)
+        (value: '${source.id}', label: source.label, count: source.count),
+  ];
   bool get hasFilters =>
-      _query.isNotEmpty || _category != null || _country != null;
+      _query.isNotEmpty ||
+      _category != null ||
+      _country != null ||
+      _origin != null;
 
   /// Relit les copies gardées sur le téléphone.
   Future<void> restore() => _exclusive(() async {
@@ -299,9 +314,11 @@ class Catalog extends ChangeNotifier {
       playlist.channels.map((c) => c.country).nonNulls,
       countryLabel,
     );
+    // Source désactivée ou supprimée.
+    if (!(origin?.enabled ?? false)) _origin = null;
     if (!keepFilters) {
       _query = '';
-      _category = _country = null;
+      _category = _country = _origin = null;
       _selection++;
     }
     _applyFilters();
@@ -344,13 +361,28 @@ class Catalog extends ChangeNotifier {
   Future<void> saveQuality(StreamQuality quality) =>
       _repository.saveQuality(quality);
 
+  /// Où la vidéo a été arrêtée la dernière fois.
+  Duration? positionOf(Channel channel) => _repository.positionOf(channel.key);
+  Future<void> savePosition(Channel channel, Duration? position) =>
+      _repository.savePosition(channel.key, position);
+
   void search(String query) => _filter(() => _query = query);
   void selectCategory(String? value) => _filter(() => _category = value);
   void selectCountry(String? value) => _filter(() => _country = value);
 
+  void selectOrigin(String? value) =>
+      _filter(() => _origin = value == null ? null : int.parse(value));
+
   void clearFilters() => _filter(() {
     _query = '';
+    _category = _country = _origin = null;
+  });
+
+  /// Montre toutes les chaînes d'une source, sans autre filtre.
+  void showSource(PlaylistSource source) => _filter(() {
+    _query = '';
     _category = _country = null;
+    _origin = source.id;
   });
 
   void _filter(VoidCallback change) {
@@ -368,7 +400,8 @@ class Catalog extends ChangeNotifier {
         .toList();
     _visible = [
       for (final (channel, text) in _searchable)
-        if ((_country == null || channel.country == _country) &&
+        if ((_origin == null || channel.origins.contains(_origin)) &&
+            (_country == null || channel.country == _country) &&
             (_category == null || channel.categories.contains(_category)) &&
             words.every(text.contains))
           channel,

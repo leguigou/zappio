@@ -117,6 +117,8 @@ class PlaylistRepository {
   static const _recentsKey = 'recents';
   static const _qualityKey = 'quality';
   static const _debugKey = 'debug';
+  static const _positionsKey = 'positions';
+  static const _maxPositions = 200;
   static const _timeout = Duration(seconds: 60);
 
   File _file(int id) => File('${directory.path}/sources/$id.m3u');
@@ -193,6 +195,26 @@ class PlaylistRepository {
   Future<void> saveRecents(List<String> keys) =>
       preferences.setStringList(_recentsKey, keys);
 
+  /// Où chaque vidéo a été arrêtée, en secondes, la plus récente à la fin.
+  Map<String, int> get _positions =>
+      (jsonDecode(preferences.getString(_positionsKey) ?? '{}') as Map)
+          .cast<String, int>();
+
+  Duration? positionOf(String key) => switch (_positions[key]) {
+    final seconds? => Duration(seconds: seconds),
+    null => null,
+  };
+
+  Future<void> savePosition(String key, Duration? position) async {
+    final positions = _positions;
+    if (positions.remove(key) == null && position == null) return;
+    if (position != null) positions[key] = position.inSeconds;
+    while (positions.length > _maxPositions) {
+      positions.remove(positions.keys.first);
+    }
+    await preferences.setString(_positionsKey, jsonEncode(positions));
+  }
+
   StreamQuality get quality =>
       StreamQuality.values.asNameMap()[preferences.getString(_qualityKey)] ??
       StreamQuality.auto;
@@ -257,17 +279,25 @@ class PlaylistRepository {
   /// playlist pèse plusieurs mégaoctets.
   Future<Playlist> merge(Iterable<PlaylistSource> sources, {String? index}) {
     final files = [
-      for (final s in sources) (path: _file(s.id).path, url: s.url),
+      for (final s in sources) (id: s.id, path: _file(s.id).path, url: s.url),
     ];
     return Isolate.run(() => _merge(files, index));
   }
 
-  static Playlist _merge(List<({String path, Uri? url})> files, String? index) {
+  static Playlist _merge(
+    List<({int id, String path, Uri? url})> files,
+    String? index,
+  ) {
     final channels = <Channel>[];
-    for (final (:path, :url) in files) {
+    for (final (:id, :path, :url) in files) {
       try {
         final bytes = File(path).readAsBytesSync();
-        channels.addAll(parseM3u(decodePlaylist(bytes), source: url));
+        channels.addAll(
+          parseM3u(
+            decodePlaylist(bytes),
+            source: url,
+          ).map((c) => c.copyWith(origins: {id})),
+        );
       } on Exception catch (e) {
         // Une copie abîmée ne doit pas priver des autres sources.
         debugPrint('Source illisible : $e');

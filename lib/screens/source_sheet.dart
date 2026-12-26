@@ -9,8 +9,9 @@ import 'playlist_actions.dart';
 Future<void> showSource(
   BuildContext context,
   Catalog catalog,
-  PlaylistSource source,
-) async {
+  PlaylistSource source, {
+  required VoidCallback onExplore,
+}) async {
   final action = await showModalBottomSheet<Future<void> Function()>(
     context: context,
     useSafeArea: true,
@@ -29,6 +30,15 @@ Future<void> showSource(
               style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
             ),
           ),
+          if (source.enabled)
+            ListTile(
+              leading: const Icon(Icons.explore_outlined),
+              title: const Text('Voir ses chaînes'),
+              onTap: () => Navigator.pop(sheet, () async {
+                catalog.showSource(source);
+                onExplore();
+              }),
+            ),
           if (catalog.sources.first.id != source.id)
             ListTile(
               leading: const Icon(Icons.vertical_align_top),

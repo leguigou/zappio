@@ -141,9 +141,19 @@ void main() {
     await restarted.restore();
     expect(names(restarted), names(catalog));
 
+    // On peut n'en voir qu'une ; une chaîne commune est dans les deux.
+    catalog.search('sport');
+    catalog.showSource(catalog.sources.first);
+    expect(names(catalog), ['Télé Infos', 'Perso']);
+    expect(catalog.hasFilters, isTrue);
+    catalog.selectOrigin('${catalog.sources.last.id}');
+    expect(names(catalog), ['Télé Infos', 'Junior', 'Sport TV']);
+    catalog.showSource(catalog.sources.first);
+
     // Désactivée ou supprimée, elle disparaît ; jamais la dernière.
     await catalog.enableSource(catalog.sources.first, false);
     expect(hosts(), ['example.invalid']);
+    expect(catalog.hasFilters, isFalse);
     await expectLater(
       catalog.removeSource(catalog.sources.last),
       throwsA(isA<PlaylistException>()),

@@ -13,14 +13,22 @@ class FakeVlc extends VlcPlayerPlatform {
   final _events = <int, StreamController<VlcMediaEvent>>{};
   int _nextId = 0;
 
-  void emit(VlcMediaEventType type, {bool? isPlaying, Duration? position}) =>
-      _events.values.last.add(
-        VlcMediaEvent(
-          mediaEventType: type,
-          isPlaying: isPlaying,
-          position: position,
-        ),
-      );
+  final sought = <Duration>[];
+  bool seekable = true;
+
+  void emit(
+    VlcMediaEventType type, {
+    bool? isPlaying,
+    Duration? position,
+    Duration? duration,
+  }) => _events.values.last.add(
+    VlcMediaEvent(
+      mediaEventType: type,
+      isPlaying: isPlaying,
+      position: position,
+      duration: duration,
+    ),
+  );
 
   @override
   Future<void> init() async {}
@@ -54,6 +62,13 @@ class FakeVlc extends VlcPlayerPlatform {
 
   @override
   Future<void> setVolume(int viewId, int volume) async => volumes.add(volume);
+
+  @override
+  Future<bool?> isSeekable(int viewId) async => seekable;
+
+  @override
+  Future<void> seekTo(int viewId, Duration position) async =>
+      sought.add(position);
 
   @override
   Future<void> play(int viewId) async {}

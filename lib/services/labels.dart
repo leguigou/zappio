@@ -84,6 +84,15 @@ String guideStatus(DateTime? updated) {
   return 'mis à jour le ${shortDate(updated)}';
 }
 
+/// Instant d'une vidéo : `4:07`, ou `1:04:07`.
+String playTime(Duration time) {
+  String two(int value) => '$value'.padLeft(2, '0');
+  final minutes = time.inMinutes % 60, seconds = two(time.inSeconds % 60);
+  return time.inHours > 0
+      ? '${time.inHours}:${two(minutes)}:$seconds'
+      : '$minutes:$seconds';
+}
+
 /// Durée affichée comme sur un lecteur : `4:07`.
 String delay(Duration duration) =>
     '${duration.inMinutes}:'
