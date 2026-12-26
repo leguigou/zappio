@@ -26,7 +26,8 @@ page de l'exécution (gardé 14 jours). Il ne contient que la
 version 64 bits (`arm64-v8a`), pour réduire sa taille.
 
 Un second APK, `Zappio-Tele-X.apk` (32 bits, `armeabi-v7a`), est destiné aux
-télés. Il n'est pas publié : à installer à la main, sans mise à jour automatique.
+télés. À chaque version, il est publié dans sa propre release (`tele-vX`) : à
+installer à la main, sans mise à jour automatique.
 
 Quand `main` reçoit une version de `pubspec.yaml` qui n'a pas encore de tag,
 l'APK signé est aussi publié dans Releases. Il faut pour cela deux secrets dans

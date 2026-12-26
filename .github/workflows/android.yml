@@ -3,7 +3,9 @@ name: Android Zappio
 # Même principe que DigTube :
 # - chaque envoi teste l'application et fournit un APK à télécharger ;
 # - quand main reçoit une version (pubspec.yaml) qui n'a pas encore de tag,
-#   l'APK signé est aussi publié dans Releases.
+#   l'APK signé est aussi publié dans Releases ;
+# - l'APK des télés a sa propre release (tele-vX) : « Dépôt APK » prend le
+#   premier APK d'une release, qui doit rester celui du téléphone.
 #
 # Secrets du dépôt, nécessaires à la publication seulement :
 #   ZAPPIO_RELEASE_KEYSTORE_BASE64  fichier de clé PKCS12, en base64 (alias « zappio »)
@@ -99,22 +101,20 @@ jobs:
           flutter build apk --release --target-platform android-arm64 --split-per-abi
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "out/Zappio-$VERSION.apk"
-          # Version d'essai pour les télés, dont l'Android est souvent en 32 bits.
-          # Jamais publiée : le dépôt ne connaît que l'APK du téléphone.
-          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-            flutter build apk --release --target-platform android-arm --split-per-abi
-            mkdir -p out-tele
-            tele="out-tele/Zappio-Tele-$VERSION.apk"
-            cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "$tele"
-            test "$(unzip -Z1 "$tele" 'lib/*' | cut -d/ -f2 | sort -u)" = "armeabi-v7a"
-            unzip -Z1 "$tele" 'lib/*' > "$RUNNER_TEMP/tele.txt"
-            grep -q 'libvlc.so' "$RUNNER_TEMP/tele.txt"
-            grep -q 'libsqlite3.*\.so' "$RUNNER_TEMP/tele.txt"
-            unzip -p "$tele" 'lib/*/libsqlite3*.so' | grep -ac 'remove_diacritics' >/dev/null
-            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-            "$tools/aapt2" dump badging "$tele" > "$RUNNER_TEMP/tele.txt"
-            grep -q "leanback-launchable-activity" "$RUNNER_TEMP/tele.txt"
-          fi
+          # Pour les télés, dont l'Android est souvent en 32 bits. Le dépôt, lui,
+          # ne connaît que l'APK du téléphone.
+          flutter build apk --release --target-platform android-arm --split-per-abi
+          mkdir -p out-tele
+          tele="out-tele/Zappio-Tele-$VERSION.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "$tele"
+          test "$(unzip -Z1 "$tele" 'lib/*' | cut -d/ -f2 | sort -u)" = "armeabi-v7a"
+          unzip -Z1 "$tele" 'lib/*' > "$RUNNER_TEMP/tele.txt"
+          grep -q 'libvlc.so' "$RUNNER_TEMP/tele.txt"
+          grep -q 'libsqlite3.*\.so' "$RUNNER_TEMP/tele.txt"
+          unzip -p "$tele" 'lib/*/libsqlite3*.so' | grep -ac 'remove_diacritics' >/dev/null
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/aapt2" dump badging "$tele" > "$RUNNER_TEMP/tele.txt"
+          grep -q "leanback-launchable-activity" "$RUNNER_TEMP/tele.txt"
 
       - name: Vérifier l’APK
         env:
@@ -150,7 +150,6 @@ jobs:
           retention-days: 14
 
       - name: Fournir l’APK télé
-        if: github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: out-tele/*.apk
@@ -167,6 +166,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Transmettre l’APK télé à la publication
+        if: steps.mode.outputs.release == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zappio-tele
+          path: out-tele/
+          if-no-files-found: error
+          retention-days: 1
+
   publish:
     if: needs.build.outputs.release == 'true'
     needs: build
@@ -178,6 +186,10 @@ jobs:
         with:
           name: zappio-android
           path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zappio-tele
+          path: out-tele
       - name: Publier l’APK sur le dépôt Zappio et GitHub
         env:
           GH_TOKEN: ${{ github.token }}
@@ -243,3 +255,20 @@ jobs:
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "Zappio $VERSION" --generate-notes
           fi
+
+      # En dernier : un échec ici n'empêche pas la mise à jour des téléphones.
+      - name: Publier l’APK télé sur GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="tele-v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag existe déjà."
+            exit 0
+          fi
+          gh release create "$tag" "out-tele/Zappio-Tele-$VERSION.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Zappio Télé $VERSION" \
+            --notes "Pour Android TV et Google TV. À installer à la main."
