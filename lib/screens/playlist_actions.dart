@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/catalog.dart';
+import '../services/device.dart';
 import '../services/playlist_repository.dart';
 import '../services/updates.dart';
 
@@ -27,18 +28,44 @@ Future<void> runLoading(
 }
 
 Future<void> importFromUrl(BuildContext context, Catalog catalog) async {
-  final url = await showDialog<String>(
-    context: context,
-    builder: (_) => _UrlDialog(
-      // Proposée si elle manque ; sinon, on vient en ajouter une autre.
-      initial: catalog.sources.any((s) => '${s.url}' == defaultPlaylist)
-          ? ''
-          : defaultPlaylist,
-    ),
-  );
+  // Proposée si elle manque ; sinon, on vient en ajouter une autre.
+  final initial = catalog.sources.any((s) => '${s.url}' == defaultPlaylist)
+      ? ''
+      : defaultPlaylist;
+  final url = DeviceScope.isTvOf(context)
+      ? await _askUrlOnTv(initial)
+      : await showDialog<String>(
+          context: context,
+          builder: (_) => _UrlDialog(initial: initial),
+        );
   if (url == null || !context.mounted) return;
   await runLoading(context, () => catalog.importUrl(url));
 }
+
+/// Redemande l'adresse tant qu'elle n'est pas valable.
+Future<String?> _askUrlOnTv(String initial) async {
+  String? text = initial, error;
+  while (true) {
+    text = await askOnTv(
+      title: _urlTitle,
+      action: 'Importer',
+      initial: text!,
+      hint: _urlHint,
+      error: error,
+      url: true,
+    );
+    if (text == null) return null;
+    try {
+      parseUserUrl(text);
+      return text;
+    } on PlaylistException catch (e) {
+      error = e.message;
+    }
+  }
+}
+
+const _urlTitle = 'Adresse de la source';
+const _urlHint = 'https://site.fr/playlist.m3u';
 
 Future<void> importFromFile(BuildContext context, Catalog catalog) =>
     runLoading(context, () async {
@@ -96,14 +123,14 @@ class _UrlDialogState extends State<_UrlDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Adresse de la source'),
+    title: const Text(_urlTitle),
     content: TextField(
       controller: _controller,
       autofocus: true,
       keyboardType: TextInputType.url,
       autocorrect: false,
       decoration: InputDecoration(
-        hintText: 'https://site.fr/playlist.m3u',
+        hintText: _urlHint,
         errorText: _error,
         errorMaxLines: 3,
       ),

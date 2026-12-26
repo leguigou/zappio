@@ -15,4 +15,8 @@
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/zappio_background</item>
     </style>
+    <!-- Saisie de texte sur une télé. Voir MainActivity.ask. -->
+    <style name="AskDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#DAFC12</item>
+    </style>
 </resources>

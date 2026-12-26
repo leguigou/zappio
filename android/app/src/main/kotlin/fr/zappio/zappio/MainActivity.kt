@@ -1,5 +1,6 @@
 package fr.zappio.zappio
 
+import android.app.AlertDialog
 import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -11,12 +12,19 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.InputType
 import android.util.Log
 import android.util.Rational
+import android.view.KeyEvent
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import kotlin.math.roundToInt
@@ -82,6 +90,8 @@ class MainActivity : FlutterActivity() {
                     result.success(
                         packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
                     )
+                } else if (call.method == "ask") {
+                    ask(call, result)
                 } else if (call.method == "read") {
                     result.success(
                         mapOf(
@@ -108,6 +118,49 @@ class MainActivity : FlutterActivity() {
                     result.error("fichier", e.message, null)
                 }
             }
+    }
+
+    /**
+     * Champ de saisie d'Android, pour la télé : avec ceux de Flutter, les flèches de la
+     * télécommande n'atteignent pas le clavier. Répond `null` si on renonce.
+     */
+    private fun ask(call: MethodCall, result: MethodChannel.Result) {
+        val margin = (24 * resources.displayMetrics.density).roundToInt()
+        var answer: String? = null
+        val builder = AlertDialog.Builder(this, R.style.AskDialog)
+        val field = EditText(builder.context).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or if (call.argument<Boolean>("url") == true) {
+                InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            } else {
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            }
+            // Le clavier ne doit pas remplacer tout l'écran.
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            hint = call.argument<String>("hint")
+            setText(call.argument<String>("initial"))
+            setSelection(text.length)
+        }
+        val dialog = builder
+            .setTitle(call.argument<String>("title"))
+            .setMessage(call.argument<String>("error"))
+            .setView(FrameLayout(this).apply { setPadding(margin, 0, margin, 0); addView(field) })
+            .setPositiveButton(call.argument<String>("action")) { _, _ -> answer = "${field.text}" }
+            .setNegativeButton("Annuler", null)
+            .setOnDismissListener { result.success(answer) }
+            .create()
+        field.setOnEditorActionListener { _, _, event ->
+            if (event == null || event.action == KeyEvent.ACTION_DOWN) {
+                answer = "${field.text}"
+                dialog.dismiss()
+            }
+            true
+        }
+        dialog.window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN,
+        )
+        dialog.show()
+        field.requestFocus()
     }
 
     /**

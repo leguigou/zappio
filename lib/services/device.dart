@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 /// `network` décrit la connexion pour le diagnostic.
 typedef DeviceState = ({bool wifi, String network, int freeBytes});
@@ -14,6 +15,42 @@ Future<bool> readIsTv() async {
   } on PlatformException {
     return false;
   }
+}
+
+/// Dit aux écrans communs au téléphone et à la télé où ils se trouvent.
+class DeviceScope extends InheritedWidget {
+  const DeviceScope({super.key, required this.isTv, required super.child});
+
+  final bool isTv;
+
+  static bool isTvOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<DeviceScope>()?.isTv ?? false;
+
+  @override
+  bool updateShouldNotify(DeviceScope oldWidget) => isTv != oldWidget.isTv;
+}
+
+/// Demande un texte sur une télé, avec le champ de saisie d'Android : ceux de
+/// Flutter empêchent la télécommande d'atteindre le clavier. `null` si on
+/// renonce.
+Future<String?> askOnTv({
+  required String title,
+  required String action,
+  String initial = '',
+  String? hint,
+  String? error,
+  bool url = false,
+}) async {
+  final text = await const MethodChannel('zappio/device')
+      .invokeMethod<String>('ask', {
+        'title': title,
+        'action': action,
+        'initial': initial,
+        'hint': hint,
+        'error': error,
+        'url': url,
+      });
+  return text?.trim();
 }
 
 /// Connexion et place libre du téléphone. `null` si Android ne répond pas.

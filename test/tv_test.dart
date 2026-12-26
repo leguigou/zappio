@@ -45,6 +45,10 @@ void main() {
   late SharedPreferences preferences;
   var latest = '';
 
+  /// Ce que la télé a demandé d'écrire, et ce qu'on lui répond.
+  final asked = <Map<String, Object?>>[];
+  final answers = <String?>[];
+
   setUp(() async {
     vlc.opened.clear();
     vlc.sought.clear();
@@ -75,7 +79,22 @@ void main() {
     }
   }
 
+  /// Remplace le champ de saisie d'Android.
+  void answerQuestions(WidgetTester tester) {
+    asked.clear();
+    answers.clear();
+    const channel = MethodChannel('zappio/device');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'ask') return null;
+      asked.add((call.arguments as Map).cast<String, Object?>());
+      return answers.removeAt(0);
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  }
+
   Future<void> start(WidgetTester tester) async {
+    answerQuestions(tester);
     // Une télé en 1080p.
     tester.view.physicalSize = const Size(1920, 1080);
     tester.view.devicePixelRatio = 2;
@@ -272,10 +291,9 @@ void main() {
     await start(tester);
     await press(tester, [up]);
     expect(focused(), 'Recherche');
+    answers.add('plage');
     await press(tester, [ok, ok]);
-    await tester.enterText(find.byType(TextField), 'plage');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await settle(tester);
+    expect(asked.single['title'], 'Chaîne, film, émission…');
     expect(focused(), 'plage');
     await press(tester, [down, ok]);
     expect(focused(), 'Regarder');
@@ -428,6 +446,39 @@ void main() {
     await tester.tap(find.text('Aucun'));
     await settle(tester);
     expect(vlc.subtitleTrack, -1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('saisies : par Android, jamais par un champ de Flutter', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.tap(find.text('Réglages'));
+    await settle(tester);
+    for (var i = 0; i < 40 && catalog.loading; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    // Une adresse mal écrite est redemandée ; on renonce ensuite.
+    answers.addAll(['bonjour', null]);
+    await tester.tap(find.text('Adresse'));
+    await settle(tester);
+    expect(find.byType(EditableText), findsNothing);
+    expect(asked, hasLength(2));
+    expect(asked.last['url'], isTrue);
+    expect(asked.last['initial'], 'bonjour');
+    expect(asked.last['error'], startsWith('Adresse invalide'));
+    expect(catalog.sources, hasLength(1));
+
+    answers.add('Salon');
+    await tester.tap(find.text('example.invalid'));
+    await settle(tester);
+    await tester.tap(find.text('Renommer'));
+    await settle(tester);
+    expect(find.byType(EditableText), findsNothing);
+    expect(catalog.sources.single.label, 'Salon');
     expect(tester.takeException(), isNull);
   });
 }

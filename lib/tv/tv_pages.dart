@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/channel.dart';
 import '../services/availability.dart';
 import '../services/catalog.dart';
+import '../services/device.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/search.dart';
@@ -180,10 +181,10 @@ class TvChannelsPage extends StatelessWidget {
     if (choice != null) onSelect(choice.isEmpty ? null : choice);
   }
 
-  Future<void> _search(BuildContext context) async {
-    final query = await _askQuery(
-      context,
+  Future<void> _search() async {
+    final query = await askOnTv(
       title: 'Rechercher une chaîne',
+      action: 'Rechercher',
       initial: catalog.query,
     );
     if (query != null) catalog.search(query);
@@ -227,7 +228,7 @@ class TvChannelsPage extends StatelessWidget {
                 text: catalog.query.isEmpty ? 'Rechercher' : catalog.query,
                 selected: catalog.query.isNotEmpty,
                 autofocus: true,
-                onTap: () => _search(context),
+                onTap: _search,
               ),
               if (catalog.origins.length > 1)
                 TvPill(
@@ -320,24 +321,6 @@ class TvChannelsPage extends StatelessWidget {
   }
 }
 
-/// Saisie au clavier de la télé, ou à la voix s'il le permet.
-Future<String?> _askQuery(
-  BuildContext context, {
-  required String title,
-  required String initial,
-}) => showDialog<String>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: Text(title),
-    content: TextFormField(
-      initialValue: initial,
-      autofocus: true,
-      textInputAction: TextInputAction.search,
-      onFieldSubmitted: (text) => Navigator.pop(context, text.trim()),
-    ),
-  ),
-);
-
 /// Recherche dans les chaînes, les vidéos et le guide TV à la fois.
 class TvSearchPage extends StatefulWidget {
   const TvSearchPage({
@@ -359,9 +342,9 @@ class _TvSearchPageState extends State<TvSearchPage> {
   String _query = '';
 
   Future<void> _ask() async {
-    final query = await _askQuery(
-      context,
+    final query = await askOnTv(
       title: 'Chaîne, film, émission…',
+      action: 'Rechercher',
       initial: _query,
     );
     if (query != null && mounted) setState(() => _query = query);

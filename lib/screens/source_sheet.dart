@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/catalog.dart';
+import '../services/device.dart';
 import '../services/playlist_repository.dart';
 import '../theme.dart';
 import 'playlist_actions.dart';
@@ -77,11 +78,19 @@ Future<void> showSource(
                 icon: Icons.edit_outlined,
                 label: 'Renommer',
                 onTap: () => Navigator.pop(sheet, () async {
-                  final label = await showDialog<String>(
-                    context: context,
-                    builder: (_) => _RenameDialog(label: source.label),
-                  );
-                  if (label != null) await catalog.renameSource(source, label);
+                  final label = DeviceScope.isTvOf(context)
+                      ? await askOnTv(
+                          title: 'Nom de la source',
+                          action: 'Enregistrer',
+                          initial: source.label,
+                        )
+                      : await showDialog<String>(
+                          context: context,
+                          builder: (_) => _RenameDialog(label: source.label),
+                        );
+                  if (label != null && label.isNotEmpty) {
+                    await catalog.renameSource(source, label);
+                  }
                 }),
               ),
               _Action(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'screens/shell.dart';
 import 'services/availability.dart';
 import 'services/catalog.dart';
+import 'services/device.dart';
 import 'services/guide.dart';
 import 'services/updates.dart';
 import 'theme.dart';
@@ -31,23 +32,26 @@ class ZappioApp extends StatelessWidget {
     guide: guide,
     child: AvailabilityScope(
       availability: availability,
-      child: MaterialApp(
-        title: 'Zappio',
-        debugShowCheckedModeBanner: false,
-        theme: isTv ? zappioTvTheme() : zappioTheme(),
-        home: isTv
-            ? TvShell(
-                catalog: catalog,
-                guide: guide,
-                updates: updates,
-                availability: availability,
-              )
-            : Shell(
-                catalog: catalog,
-                guide: guide,
-                updates: updates,
-                availability: availability,
-              ),
+      child: DeviceScope(
+        isTv: isTv,
+        child: MaterialApp(
+          title: 'Zappio',
+          debugShowCheckedModeBanner: false,
+          theme: isTv ? zappioTvTheme() : zappioTheme(),
+          home: isTv
+              ? TvShell(
+                  catalog: catalog,
+                  guide: guide,
+                  updates: updates,
+                  availability: availability,
+                )
+              : Shell(
+                  catalog: catalog,
+                  guide: guide,
+                  updates: updates,
+                  availability: availability,
+                ),
+        ),
       ),
     ),
   );
