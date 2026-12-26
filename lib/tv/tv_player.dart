@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
 import '../screens/quality_sheet.dart';
+import '../screens/tracks_sheet.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
@@ -354,6 +355,12 @@ class TvPlayerState extends State<TvPlayer> {
                     text: favorite ? 'Retirer des favoris' : 'Favori',
                     onTap: () => catalog.toggleFavorite(channel),
                   ),
+                  if (started && session.hasTracks)
+                    TvPill(
+                      icon: Icons.subtitles_outlined,
+                      text: 'Langue et sous-titres',
+                      onTap: () => showTracksSheet(context, session),
+                    ),
                   if (session.canUpgrade)
                     TvPill(
                       icon: Icons.hd_outlined,

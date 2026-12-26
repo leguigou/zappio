@@ -16,6 +16,9 @@ class FakeVlc extends VlcPlayerPlatform {
   final sought = <Duration>[];
   bool seekable = true;
 
+  Map<int, String> audio = {}, subtitles = {};
+  int audioTrack = 1, subtitleTrack = -1;
+
   void emit(
     VlcMediaEventType type, {
     bool? isPlaying,
@@ -69,6 +72,26 @@ class FakeVlc extends VlcPlayerPlatform {
   @override
   Future<void> seekTo(int viewId, Duration position) async =>
       sought.add(position);
+
+  @override
+  Future<Map<int, String>> getAudioTracks(int viewId) async => audio;
+
+  @override
+  Future<int?> getAudioTrack(int viewId) async => audioTrack;
+
+  @override
+  Future<void> setAudioTrack(int viewId, int audioTrackNumber) async =>
+      audioTrack = audioTrackNumber;
+
+  @override
+  Future<Map<int, String>> getSpuTracks(int viewId) async => subtitles;
+
+  @override
+  Future<int?> getSpuTrack(int viewId) async => subtitleTrack;
+
+  @override
+  Future<void> setSpuTrack(int viewId, int spuTrackNumber) async =>
+      subtitleTrack = spuTrackNumber;
 
   @override
   Future<void> play(int viewId) async {}

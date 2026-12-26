@@ -122,6 +122,8 @@ class PlaylistRepository {
   static const _groupsKey = 'favorites.groups';
   static const _recentsKey = 'recents';
   static const _qualityKey = 'quality';
+  static const _audioKey = 'audio_track';
+  static const _subtitlesKey = 'subtitles_track';
   static const _debugKey = 'debug';
   static const _positionsKey = 'positions';
   static const _durationsKey = 'durations';
@@ -264,6 +266,16 @@ class PlaylistRepository {
 
   Future<void> saveQuality(StreamQuality quality) =>
       preferences.setString(_qualityKey, quality.name);
+
+  String? get audioChoice => preferences.getString(_audioKey);
+  String? get subtitlesChoice => preferences.getString(_subtitlesKey);
+
+  Future<void> saveTracks(String? audio, String? subtitles) async {
+    if (audio != null) await preferences.setString(_audioKey, audio);
+    if (subtitles != null) {
+      await preferences.setString(_subtitlesKey, subtitles);
+    }
+  }
 
   bool get debug => preferences.getBool(_debugKey) ?? false;
 

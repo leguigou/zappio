@@ -18,6 +18,7 @@ import '../widgets/video_progress.dart';
 import '../widgets/video_widgets.dart';
 import '../widgets/volume_cone.dart';
 import 'quality_sheet.dart';
+import 'tracks_sheet.dart';
 
 /// Le lecteur sous ses trois formes : page, plein écran et mini-lecteur.
 ///
@@ -383,6 +384,14 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                   iconSize: 28,
                   color: Colors.white,
                   onPressed: widget.onDiagnostic,
+                ),
+              if (started && session.hasTracks)
+                IconButton(
+                  tooltip: 'Langue et sous-titres',
+                  icon: const Icon(Icons.subtitles_outlined, shadows: _shadow),
+                  iconSize: 28,
+                  color: Colors.white,
+                  onPressed: () => showTracksSheet(context, session),
                 ),
               if (session.behind case final behind?)
                 TextButton.icon(

@@ -64,12 +64,19 @@ void main() {
   late Duration position;
   late _FakeShift shift;
   final positions = <Duration?>[];
+  final chosen = <(String?, String?)>[];
 
   setUp(() {
     vlc.opened.clear();
     vlc.sought.clear();
     vlc.seekable = true;
     positions.clear();
+    chosen.clear();
+    vlc
+      ..audio = {}
+      ..subtitles = {}
+      ..audioTrack = 1
+      ..subtitleTrack = -1;
     position = Duration.zero;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler(
@@ -86,6 +93,8 @@ void main() {
     Future<Uri?> Function(StreamSource, StreamQuality)? findPicture,
     bool recorded = false,
     Duration? saved,
+    String? savedAudio,
+    String? savedSubtitles,
   }) async {
     session = PlayerSession(
       onOpened: (_) {},
@@ -94,6 +103,9 @@ void main() {
       isRecorded: (_) async => recorded,
       savedPosition: (_) => saved,
       onPosition: (_, position) => positions.add(position),
+      savedAudio: savedAudio,
+      savedSubtitles: savedSubtitles,
+      onTracksChosen: (audio, subtitles) => chosen.add((audio, subtitles)),
       newTimeShift: (_, _) => shift = _FakeShift(),
     );
     addTearDown(session.dispose);
@@ -145,6 +157,66 @@ void main() {
     session.close();
     await tester.pump(const Duration(seconds: 10));
   }
+
+  testWidgets('langue et sous-titres : choisis, puis retrouvés', (
+    tester,
+  ) async {
+    vlc.audio = {1: 'Track 1 - [English]', 2: 'Track 2 - [French]'};
+    await begin(tester);
+    session.open(_tv);
+    await started(tester);
+    expect(session.audioTracks.map((t) => t.label), ['Anglais', 'Français']);
+    expect(session.audioTrack, 1);
+    session.selectAudio(session.audioTracks.last);
+    expect(vlc.audioTrack, 2);
+
+    // Des sous-titres découverts en cours de lecture.
+    vlc.subtitles = {4: 'Track 1 - [French]'};
+    await play(tester, 7);
+    session.selectSubtitles(session.subtitleTracks.single);
+    expect(vlc.subtitleTrack, 4);
+    expect(chosen.last, ('Français', 'Français'));
+
+    // Chaîne suivante, dont les numéros diffèrent.
+    vlc
+      ..audio = {7: 'Track 1 - [English]', 8: 'VFF - [French]'}
+      ..subtitles = {9: 'Forced - [French]', 10: 'Track 2 - [French]'}
+      ..audioTrack = 7
+      ..subtitleTrack = -1;
+    session.open(_other);
+    await started(tester);
+    await tester.pump();
+    expect(vlc.audioTrack, 8);
+    expect(vlc.subtitleTrack, 10);
+
+    // « Aucun » est retenu aussi, et rien ne le contredit ensuite.
+    session.selectSubtitles(null);
+    await play(tester, 7);
+    expect(vlc.subtitleTrack, -1);
+    expect(chosen.last.$2, PlayerSession.noSubtitles);
+    await finish(tester);
+  });
+
+  testWidgets('langue enregistrée : appliquée au lancement, sinon laissée', (
+    tester,
+  ) async {
+    vlc.audio = {1: 'Track 1 - [English]', 2: 'Track 2 - [French]'};
+    await begin(tester, savedAudio: 'Français', savedSubtitles: 'Allemand');
+    session.open(_tv);
+    await started(tester);
+    await tester.pump();
+    expect(vlc.audioTrack, 2);
+    expect(vlc.subtitleTrack, -1);
+    vlc
+      ..audio = {1: 'Track 1'}
+      ..audioTrack = 1;
+    session.open(_other);
+    await started(tester);
+    await tester.pump();
+    expect(vlc.audioTrack, 1);
+    expect(session.hasTracks, isFalse);
+    await finish(tester);
+  });
 
   testWidgets('image illisible : une autre qualité, ou le dire', (
     tester,

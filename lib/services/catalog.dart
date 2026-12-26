@@ -408,6 +408,12 @@ class Catalog extends ChangeNotifier {
   Future<void> saveQuality(StreamQuality quality) =>
       _repository.saveQuality(quality);
 
+  /// Langue et sous-titres choisis. Voir [PlayerSession].
+  String? get audioChoice => _repository.audioChoice;
+  String? get subtitlesChoice => _repository.subtitlesChoice;
+  Future<void> saveTracks(String? audio, String? subtitles) =>
+      _repository.saveTracks(audio, subtitles);
+
   /// Où la vidéo a été arrêtée la dernière fois.
   Duration? positionOf(Channel video) => _positions[video.key];
 
