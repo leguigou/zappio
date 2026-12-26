@@ -15,6 +15,11 @@ Un seul service (une image, un conteneur) qui sert deux choses :
      GET  /apk/latest.apk  → dernier APK (PUBLIC)
      POST /apk/upload    → dépôt (corps = fichier brut), en-tête X-Admin-Token
 
+3. La version télé, à part (PUBLIC)
+     GET  /tele/         → liste HTML
+     GET  /tele/latest.json, /tele/latest.apk → pour l'auto-update des télés
+     POST /tele/upload   → dépôt, comme /apk/upload
+
 Le dépôt est protégé par un code saisi une fois (cookie signé HMAC, 30 jours).
 Sans APK_CODE configuré, le dépôt répond 503 « non configuré » (fail-closed),
 sauf si APK_PUBLIC=1 : le dépôt est alors ouvert à tous, sans code.
@@ -96,6 +101,8 @@ SOURCE_DIR = os.path.join(DATA_DIR, "source")
 # déposé dans le volume. Servi à part : le dépôt /apk et latest.apk ne
 # concernent que l'APK des téléphones.
 TELE_DIR = os.path.join(DATA_DIR, "tele")
+# Version et empreinte des APK télé reçus par /tele/upload.
+TELE_INDEX = os.path.join(DATA_DIR, "tele.json")
 SOURCE_TYPES = {
     ".m3u": "audio/x-mpegurl; charset=utf-8",
     ".m3u8": "application/vnd.apple.mpegurl",
@@ -271,6 +278,50 @@ def latest_tele():
         return ""
     files.sort(key=lambda f: os.stat(os.path.join(TELE_DIR, f)).st_mtime, reverse=True)
     return os.path.join(TELE_DIR, files[0])
+
+
+def load_index(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def tele_release():
+    """(versionCode, version, fiche) de ce que sert /tele/latest.apk, ou None.
+
+    Un APK copié à la main n'a pas de fiche : il se télécharge, mais on ne
+    l'annonce pas, faute de connaître sa version et son empreinte.
+    """
+    full = latest_tele()
+    item = load_index(TELE_INDEX).get(os.path.basename(full)) if full else None
+    if not item or item.get("size") != os.path.getsize(full):
+        return None
+    name, code = split_version(item.get("version", ""))
+    return (int(code), name, item) if code.isdigit() else None
+
+
+def prune_tele():
+    """Garde les APK_KEEP derniers APK télé envoyés ; ceux copiés à la main restent."""
+    if APK_KEEP <= 0:
+        return
+    with LOCK:
+        meta = load_index(TELE_INDEX)
+        served = os.path.basename(latest_tele())
+        names = sorted(meta, key=lambda n: meta[n].get("uploadedAt", ""), reverse=True)
+        for name in names[APK_KEEP:]:
+            if name == served:
+                continue
+            try:
+                os.unlink(os.path.join(TELE_DIR, name))
+            except FileNotFoundError:
+                pass
+            except OSError:
+                continue
+            del meta[name]
+        if len(meta) != len(names):
+            save_json(TELE_INDEX, meta)
 
 
 def prune_apks():
@@ -632,6 +683,23 @@ class Handler(BaseHTTPRequestHandler):
 
         # Version télé (Chromecast / Android TV) : hors dépôt /apk, pour que
         # latest.apk et latest.json restent ceux des téléphones.
+        if path == "/tele/latest.json":
+            best = tele_release()
+            if best is None:
+                self.reply(404, {"error": "aucun APK télé versionné"})
+                return
+            code, name, item = best
+            self.reply(200, {
+                "versionCode": code,
+                "versionName": name,
+                "file": item.get("file"),
+                "size": item.get("size"),
+                "sha256": item.get("sha256", ""),
+                "uploadedAt": item.get("uploadedAt", ""),
+                "note": item.get("note", ""),
+                "apkUrl": f"{apk_base(self)}/tele/latest.apk",
+            })
+            return
         if path == "/tele/latest.apk":
             full = latest_tele()
             if not full:
@@ -674,6 +742,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/apk/latest.json":
             empty(200 if latest_apk() else 404, "application/json; charset=utf-8")
+            return
+
+        if path == "/tele/latest.json":
+            empty(200 if tele_release() else 404, "application/json; charset=utf-8")
             return
 
         if raw_path.startswith("/source/"):
@@ -743,12 +815,21 @@ class Handler(BaseHTTPRequestHandler):
             self.login()
             return
 
-        if path == "/apk/upload":
+        if path in ("/apk/upload", "/tele/upload"):
             if not ADMIN_TOKEN or self.headers.get("X-Admin-Token") != ADMIN_TOKEN:
                 self.log_message("refus depot apk (jeton admin)")
                 self.reply(403, {"error": "interdit"})
                 return
-            self.upload_apk()
+            if path == "/apk/upload":
+                self.upload_apk(APK_DIR, APK_INDEX, "/apk", prune_apks)
+                return
+            try:
+                self.upload_apk(TELE_DIR, TELE_INDEX, "/tele", prune_tele)
+            except PermissionError:
+                # Dossier créé à la main par root : le service ne peut y écrire.
+                self.log_message("refus depot tele (droits sur %s)", TELE_DIR)
+                self.close_connection = True
+                self.reply(500, {"error": f"le service ne peut pas écrire dans {TELE_DIR}"})
             return
 
         self.reply(404, {"error": "route inconnue"})
@@ -817,7 +898,7 @@ class Handler(BaseHTTPRequestHandler):
         except (UnicodeDecodeError, UnicodeEncodeError):
             return raw
 
-    def upload_apk(self):
+    def upload_apk(self, folder, index, route, prune):
         name = safe_name(self.headers.get("X-Filename", ""))
         if not name or not name.lower().endswith(".apk"):
             self.reply(400, {"error": "en-tete X-Filename requis, extension .apk"})
@@ -830,8 +911,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": f"taille invalide (max {MAX_APK_BYTES // 1024 // 1024} Mo)"})
             return
 
-        os.makedirs(APK_DIR, exist_ok=True)
-        target = os.path.join(APK_DIR, name)
+        os.makedirs(folder, exist_ok=True)
+        target = os.path.join(folder, name)
         tmp = target + ".part"
         digest = hashlib.sha256()
         remaining = length
@@ -859,17 +940,13 @@ class Handler(BaseHTTPRequestHandler):
             "note": self.header_utf8("X-Note")[:200],
         }
         with LOCK:
-            try:
-                with open(APK_INDEX, encoding="utf-8") as f:
-                    meta = json.load(f)
-            except (OSError, ValueError):
-                meta = {}
+            meta = load_index(index)
             meta[name] = entry
-            save_json(APK_INDEX, meta)
+            save_json(index, meta)
 
         self.log_message(f"apk depose: {name} ({length} o)")
-        prune_apks()
-        self.reply(201, {"ok": True, "file": name, "url": f"{apk_base(self)}/apk/{name}", "sha256": entry["sha256"]})
+        prune()
+        self.reply(201, {"ok": True, "file": name, "url": f"{apk_base(self)}{route}/{name}", "sha256": entry["sha256"]})
 
 
 PLACEHOLDER = f"""<!doctype html>

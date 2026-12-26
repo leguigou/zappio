@@ -182,12 +182,18 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !packageManager.canRequestPackageInstalls()
         ) {
-            startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.fromParts("package", packageName, null),
-                ),
-            )
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.fromParts("package", packageName, null),
+                    ),
+                )
+            } catch (e: ActivityNotFoundException) {
+                // Certaines télés n'ont pas cet écran : à chercher dans les réglages.
+                Log.w("Zappio", "Autorisation d'installer introuvable", e)
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            }
             return false
         }
         val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)

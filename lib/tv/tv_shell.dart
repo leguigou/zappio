@@ -86,10 +86,15 @@ class _TvShellState extends State<TvShell> {
     _pauses.delete(recursive: true).ignore();
     _catalog.addListener(_onCatalog);
     _lifecycle = AppLifecycleListener(
-      onResume: () => _catalog.refreshIfOld().ignore(),
+      onResume: () {
+        _catalog.refreshIfOld().ignore();
+        // Une télé reste souvent allumée des semaines.
+        widget.updates.check().ignore();
+      },
       // La touche Accueil de la télécommande ne doit pas laisser le son.
       onHide: _closePlayer,
     );
+    widget.updates.check().ignore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) runLoading(context, _load);
     });
@@ -306,7 +311,7 @@ class _TvShellState extends State<TvShell> {
       onPlay: _play,
       onOpen: _open,
     ),
-    _ => TvLivePage(catalog: _catalog, onPlay: _play),
+    _ => TvLivePage(catalog: _catalog, updates: widget.updates, onPlay: _play),
   };
 
   Widget _buildMenu() => Container(

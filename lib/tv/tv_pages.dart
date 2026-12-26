@@ -6,6 +6,7 @@ import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/search.dart';
+import '../services/updates.dart';
 import '../services/video_library.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
@@ -28,9 +29,15 @@ const _maxRail = 30;
 
 /// Accueil : ce que l'on regarde, et ce qui passe en ce moment.
 class TvLivePage extends StatelessWidget {
-  const TvLivePage({super.key, required this.catalog, required this.onPlay});
+  const TvLivePage({
+    super.key,
+    required this.catalog,
+    required this.updates,
+    required this.onPlay,
+  });
 
   final Catalog catalog;
+  final Updates updates;
   final TvPlay onPlay;
 
   @override
@@ -64,8 +71,14 @@ class TvLivePage extends StatelessWidget {
       padding: EdgeInsets.symmetric(vertical: tvMargin.top),
       children: [
         Padding(
-          padding: EdgeInsets.only(left: tvMargin.left),
-          child: const ZappioLogo(),
+          padding: EdgeInsets.symmetric(horizontal: tvMargin.left),
+          child: Row(
+            spacing: 24,
+            children: [
+              const ZappioLogo(),
+              Expanded(child: _TvUpdate(updates: updates)),
+            ],
+          ),
         ),
         if (started.isNotEmpty)
           TvRail(
@@ -86,6 +99,45 @@ class TvLivePage extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Nouvelle version, à droite du logo : un appui sur OK l'installe.
+class _TvUpdate extends StatelessWidget {
+  const _TvUpdate({required this.updates});
+
+  final Updates updates;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: updates,
+    builder: (context, _) {
+      if (!updates.shouldOffer) return const SizedBox.shrink();
+      final downloading = updates.status == UpdateStatus.downloading;
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        spacing: 16,
+        children: [
+          if (updates.error case final error?)
+            Flexible(
+              child: Text(
+                error,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: ZColors.muted),
+              ),
+            ),
+          TvPill(
+            icon: Icons.system_update,
+            text: downloading
+                ? 'Téléchargement : ${(updates.progress * 100).round()} %'
+                : 'Installer Zappio ${updates.update!.name}',
+            selected: true,
+            onTap: updates.install,
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// Toutes les chaînes, avec recherche et filtres.

@@ -41,12 +41,12 @@ void main() {
   late Catalog catalog;
   late Directory directory;
   late SharedPreferences preferences;
-  var updateRequests = 0;
+  var latest = '';
 
   setUp(() async {
     vlc.opened.clear();
     vlc.sought.clear();
-    updateRequests = 0;
+    latest = '';
     SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler(
@@ -90,10 +90,9 @@ void main() {
       directory: Directory('${directory.path}/updates'),
       installedCode: 1,
       installedName: '0.9.0',
-      isSupported: false,
+      depot: Updates.tvDepot,
       client: MockClient((_) async {
-        updateRequests++;
-        return http.Response('', 404);
+        return http.Response(latest, latest.isEmpty ? 404 : 200);
       }),
     );
     final availability = Availability(
@@ -194,7 +193,6 @@ void main() {
     await back(tester);
     expect(find.byType(TvPlayer), findsNothing);
     expect(FocusManager.instance.primaryFocus!.context, isNotNull);
-    expect(updateRequests, 0);
     expect(tester.takeException(), isNull);
   });
 
@@ -344,6 +342,23 @@ void main() {
     await catalog.saveDebug(true);
     await settle(tester);
     expect(find.text('Diagnostic'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mise à jour proposée sur l’accueil', (tester) async {
+    latest = jsonEncode({
+      'versionCode': 2,
+      'versionName': '1.0.0',
+      'size': 60 * 1024 * 1024,
+      'sha256': 'a' * 64,
+      'apkUrl': 'https://zappio.deloffre.fr/tele/latest.apk',
+    });
+    await start(tester);
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await settle(tester);
+    expect(find.text('Installer Zappio 1.0.0'), findsOneWidget);
+    await press(tester, [right]);
+    await pressUntil(tester, up, 'Installer Zappio 1.0.0');
     expect(tester.takeException(), isNull);
   });
 }

@@ -54,7 +54,7 @@ Future<void> main() async {
         directory: Directory('${cache.path}/updates'),
         installedCode: int.parse(package.buildNumber),
         installedName: package.version,
-        isSupported: !isTv,
+        depot: isTv ? Updates.tvDepot : Updates.phoneDepot,
       ),
     ),
   );

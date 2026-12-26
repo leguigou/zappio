@@ -18,14 +18,17 @@ void main() {
   late List<String> installed;
   late bool allowed;
   late Updates updates;
+  final requested = <String>[];
   var downloads = 0;
 
-  Updates create(int code) => Updates(
+  Updates create(int code, {Uri? depot}) => Updates(
     directory: Directory('${root.path}/updates'),
     installedCode: code,
     installedName: '1',
+    depot: depot,
     client: MockClient((request) async {
-      if (request.url.path == '/apk/latest.json') {
+      requested.add(request.url.path);
+      if (request.url.path.endsWith('/latest.json')) {
         return http.Response(jsonEncode(manifest), 200);
       }
       downloads++;
@@ -35,6 +38,7 @@ void main() {
 
   setUp(() {
     root = Directory.systemTemp.createTempSync('zappio');
+    requested.clear();
     downloads = 0;
     installed = [];
     allowed = true;
@@ -76,6 +80,20 @@ void main() {
       await current.check();
       expect(current.shouldOffer, isFalse);
     }
+  });
+
+  test('une télé prend sa propre version, jamais celle du téléphone', () async {
+    final tv = create(10, depot: Updates.tvDepot);
+    addTearDown(tv.dispose);
+    await expectLater(tv.check(), throwsFormatException);
+    manifest = {
+      ...manifest,
+      'apkUrl': 'https://zappio.deloffre.fr/tele/latest.apk',
+    };
+    await tv.check();
+    await tv.install();
+    expect(tv.status, UpdateStatus.ready);
+    expect(requested.toSet(), {'/tele/latest.json', '/tele/latest.apk'});
   });
 
   test('n’ouvre jamais un fichier différent de celui annoncé', () async {

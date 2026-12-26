@@ -18,7 +18,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # of the product and file versions while build-number is used as the build suffix.
 # Le numéro après le + augmente à chaque version. Il est parti de 2002 car la
 # 0.1.0 portait en réalité 2001.
-version: 0.9.3+2024
+version: 0.9.4+2025
 
 environment:
   sdk: ^3.14.4

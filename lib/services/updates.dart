@@ -18,14 +18,14 @@ class AppUpdate {
   });
 
   /// Lève une [FormatException] ou une [TypeError] si le contenu est invalide.
-  factory AppUpdate.fromJson(Map<String, dynamic> json) {
+  factory AppUpdate.fromJson(Map<String, dynamic> json, Uri apk) {
     final update = AppUpdate(
       code: json['versionCode'] as int,
       name: json['versionName'] as String,
       size: json['size'] as int,
       sha256: (json['sha256'] as String).toLowerCase(),
     );
-    if (json['apkUrl'] != '${Updates.apk}' ||
+    if (json['apkUrl'] != '$apk' ||
         update.size <= 0 ||
         update.size > Updates.maxSize ||
         !RegExp(r'^[0-9a-f]{64}$').hasMatch(update.sha256)) {
@@ -51,12 +51,15 @@ class Updates extends ChangeNotifier {
     required this.directory,
     required this.installedCode,
     required this.installedName,
-    this.isSupported = true,
+    Uri? depot,
     http.Client? client,
-  }) : _client = client ?? http.Client();
+  }) : depot = depot ?? phoneDepot,
+       _client = client ?? http.Client();
 
-  static final depot = Uri.parse('https://zappio.deloffre.fr/apk');
-  static final apk = Uri.parse('$depot/latest.apk');
+  static final phoneDepot = Uri.parse('https://zappio.deloffre.fr/apk');
+
+  /// L'APK des télés est à part : souvent en 32 bits.
+  static final tvDepot = Uri.parse('https://zappio.deloffre.fr/tele');
   static const maxSize = 200 * 1024 * 1024;
   static const _channel = MethodChannel('zappio/updates');
 
@@ -67,8 +70,9 @@ class Updates extends ChangeNotifier {
   final int installedCode;
   final String installedName;
 
-  /// Le dépôt n'a que la version du téléphone, qu'une télé refuserait.
-  final bool isSupported;
+  /// Où chercher les nouvelles versions.
+  final Uri depot;
+  Uri get apk => Uri.parse('$depot/latest.apk');
   final http.Client _client;
 
   AppUpdate? _update;
@@ -96,7 +100,6 @@ class Updates extends ChangeNotifier {
   /// Cherche une version plus récente. Lève une exception sans réseau ou si
   /// le dépôt répond mal.
   Future<void> check() async {
-    if (!isSupported) return;
     if (_checking || _status == UpdateStatus.downloading) return;
     _checking = true;
     try {
@@ -110,6 +113,7 @@ class Updates extends ChangeNotifier {
       try {
         latest = AppUpdate.fromJson(
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+          apk,
         );
       } on TypeError {
         throw const FormatException('Version annoncée incomplète');
@@ -152,8 +156,8 @@ class Updates extends ChangeNotifier {
       final opened = await _channel.invokeMethod<bool>('install', _file.path);
       if (opened == false) {
         _error =
-            'Autorisez Zappio à installer des applications, puis touchez '
-            '« Installer ».';
+            'Autorisez Zappio à installer des applications, puis '
+            'choisissez « Installer ».';
       }
     } on PlatformException catch (e) {
       debugPrint('Mise à jour : $e');

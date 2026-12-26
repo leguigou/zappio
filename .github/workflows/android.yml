@@ -76,6 +76,9 @@ jobs:
             https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
+      - name: Tester le serveur
+        run: python3 server/test_app.py
+
       - name: Vérifier et tester
         run: |
           flutter pub get --enforce-lockfile
@@ -87,6 +90,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.ZAPPIO_RELEASE_KEYSTORE_BASE64 }}
           ZAPPIO_RELEASE_STORE_PASSWORD: ${{ secrets.ZAPPIO_RELEASE_STORE_PASSWORD }}
           VERSION: ${{ steps.mode.outputs.version }}
+          CODE: ${{ steps.mode.outputs.code }}
         run: |
           set -euo pipefail
           if [[ -n "$KEYSTORE_BASE64" ]]; then
@@ -101,8 +105,7 @@ jobs:
           flutter build apk --release --target-platform android-arm64 --split-per-abi
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "out/Zappio-$VERSION.apk"
-          # Pour les télés, dont l'Android est souvent en 32 bits. Le dépôt, lui,
-          # ne connaît que l'APK du téléphone.
+          # Pour les télés, dont l'Android est souvent en 32 bits.
           flutter build apk --release --target-platform android-arm --split-per-abi
           mkdir -p out-tele
           tele="out-tele/Zappio-Tele-$VERSION.apk"
@@ -115,6 +118,8 @@ jobs:
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/aapt2" dump badging "$tele" > "$RUNNER_TEMP/tele.txt"
           grep -q "leanback-launchable-activity" "$RUNNER_TEMP/tele.txt"
+          # Le même numéro que celui annoncé sous /tele/.
+          grep -q "versionCode='$CODE'" "$RUNNER_TEMP/tele.txt"
 
       - name: Vérifier l’APK
         env:
@@ -271,4 +276,46 @@ jobs:
           gh release create "$tag" "out-tele/Zappio-Tele-$VERSION.apk" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
             --title "Zappio Télé $VERSION" \
-            --notes "Pour Android TV et Google TV. À installer à la main."
+            --notes "Pour Android TV et Google TV."
+
+      - name: Déposer l’APK télé sur le serveur
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          CODE: ${{ needs.build.outputs.code }}
+          APK_HUB_URL: ${{ vars.APK_HUB_URL }}
+          APK_HUB_TOKEN: ${{ secrets.APK_HUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          hub="${APK_HUB_URL%/}"
+          apk="out-tele/Zappio-Tele-$VERSION.apk"
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          size=$(stat -c '%s' "$apk")
+          announced() {
+            curl -sS --max-time 25 "$hub/tele/latest.json" -o out/tele.json &&
+              jq -e "$@" out/tele.json >/dev/null 2>&1
+          }
+          same() {
+            announced --argjson code "$CODE" --arg sha "$sha" --argjson size "$size" \
+              --arg url "$hub/tele/latest.apk" \
+              '.versionCode == $code and .sha256 == $sha and .size == $size and .apkUrl == $url'
+          }
+          # Une version plus récente en place ne doit pas être remplacée.
+          if announced --argjson code "$CODE" '(.versionCode // 0) > $code'; then
+            echo "::error::Une version télé plus récente est déjà sur le serveur."
+            exit 1
+          fi
+          if ! same; then
+            status=$(curl -sS --connect-timeout 15 --max-time 180 --request POST \
+              --data-binary @"$apk" -o out/reponse.json -w '%{http_code}' \
+              -H "X-Admin-Token: $APK_HUB_TOKEN" \
+              -H "X-Filename: zappio-tele-$VERSION.apk" \
+              -H "X-Version: $VERSION ($CODE)" \
+              -H "X-Note: tele-v$VERSION · release GitHub" "$hub/tele/upload" || true)
+            if [[ "$status" != "201" ]]; then
+              echo "::error::Dépôt télé refusé (HTTP $status) : $(head -c 200 out/reponse.json 2>/dev/null). Le serveur est-il redéployé ?"
+              exit 1
+            fi
+          fi
+          same
+          curl -fsS --max-time 180 "$hub/tele/latest.apk" -o out/depot-tele.apk
+          echo "$sha  out/depot-tele.apk" | sha256sum --check
