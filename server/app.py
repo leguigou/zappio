@@ -92,6 +92,10 @@ SITE_TYPES = {
 # sous /source/. Uniquement depuis le volume : pas de rebuild pour les
 # remplacer, et aucune lecture possible en dehors de ce dossier.
 SOURCE_DIR = os.path.join(DATA_DIR, "source")
+# Version « télé » (Chromecast / Android TV) : APK 32 bits avec lanceur leanback,
+# déposé dans le volume. Servi à part : le dépôt /apk et latest.apk ne
+# concernent que l'APK des téléphones.
+TELE_DIR = os.path.join(DATA_DIR, "tele")
 SOURCE_TYPES = {
     ".m3u": "audio/x-mpegurl; charset=utf-8",
     ".m3u8": "application/vnd.apple.mpegurl",
@@ -254,6 +258,19 @@ def latest_apk():
         if best is None or int(code) > best[0]:
             best = (int(code), name, item)
     return best
+
+
+def latest_tele():
+    """APK télé le plus récent déposé dans TELE_DIR (sinon chaîne vide)."""
+    if not os.path.isdir(TELE_DIR):
+        return ""
+    files = [f for f in os.listdir(TELE_DIR)
+             if f.lower().endswith(".apk") and not f.startswith(".")
+             and os.path.isfile(os.path.join(TELE_DIR, f))]
+    if not files:
+        return ""
+    files.sort(key=lambda f: os.stat(os.path.join(TELE_DIR, f)).st_mtime, reverse=True)
+    return os.path.join(TELE_DIR, files[0])
 
 
 def prune_apks():
@@ -502,6 +519,38 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def serve_tele(self, path):
+        """APK « télé » : /tele/ (liste) et /tele/<fichier>.apk."""
+        rel = unquote(path[len("/tele/"):]).strip("/") if path.startswith("/tele/") else ""
+        if not rel:
+            items = []
+            if os.path.isdir(TELE_DIR):
+                for name in sorted(os.listdir(TELE_DIR)):
+                    full = os.path.join(TELE_DIR, name)
+                    if (name.startswith(".") or not name.lower().endswith(".apk")
+                            or not os.path.isfile(full)):
+                        continue
+                    items.append((name, os.path.getsize(full)))
+            rows = "".join(
+                f'<li><a href="/tele/{html.escape(n)}">{html.escape(n)}</a>'
+                f" <small>{human(s)}</small></li>" for n, s in items)
+            body = ("<!DOCTYPE html><html lang='fr'><meta charset='utf-8'>"
+                    "<title>Zappio — version télé</title><h1>Zappio — version télé</h1>"
+                    "<p>APK 32 bits (armeabi-v7a) avec lanceur Android TV / Chromecast.</p>"
+                    "<p><a href=\"/tele/latest.apk\">Télécharger la dernière version</a></p>"
+                    f"<ul>{rows or '<li>aucun APK télé</li>'}</ul>")
+            self.reply_html(200, body)
+            return
+        if ".." in rel.split("/") or not rel.lower().endswith(".apk"):
+            self.serve_not_found()
+            return
+        full = os.path.normpath(os.path.join(TELE_DIR, rel))
+        root = os.path.normpath(TELE_DIR)
+        if not full.startswith(root + os.sep) or not os.path.isfile(full):
+            self.serve_not_found()
+            return
+        self.send_apk(full, os.path.basename(full))
+
     def serve_not_found(self):
         index = os.path.join(SITE_DIR, "index.html")
         if os.path.isfile(index):
@@ -581,6 +630,22 @@ class Handler(BaseHTTPRequestHandler):
             self.send_apk(full, name)
             return
 
+        # Version télé (Chromecast / Android TV) : hors dépôt /apk, pour que
+        # latest.apk et latest.json restent ceux des téléphones.
+        if path == "/tele/latest.apk":
+            full = latest_tele()
+            if not full:
+                self.reply(404, {"error": "aucun APK télé"})
+                return
+            self.send_apk(full, os.path.basename(full))
+            return
+        if raw_path == "/tele":
+            self.reply_html(308, "", {"Location": "/tele/"})
+            return
+        if raw_path.startswith("/tele/"):
+            self.serve_tele(raw_path)
+            return
+
         # Playlists du volume : /source/ (liste) et /source/<fichier>.
         if raw_path == "/source":
             self.reply_html(308, "", {"Location": "/source/"})
@@ -631,6 +696,17 @@ class Handler(BaseHTTPRequestHandler):
             best = latest_apk()
             target = os.path.join(APK_DIR, best[2]["file"]) if best else ""
             if not best or not os.path.isfile(target):
+                empty(404)
+                return
+        elif path == "/tele/latest.apk":
+            target = latest_tele()
+            if not target or not os.path.isfile(target):
+                empty(404)
+                return
+        elif raw_path.startswith("/tele/"):
+            name = safe_name(unquote(raw_path[len("/tele/"):]).strip("/"))
+            target = os.path.join(TELE_DIR, name) if name and name.lower().endswith(".apk") else ""
+            if not target or not os.path.isfile(target):
                 empty(404)
                 return
         elif path.startswith("/apk/"):
