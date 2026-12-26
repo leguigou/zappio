@@ -84,6 +84,19 @@ SITE_TYPES = {
     ".ttf": "font/ttf",
     ".otf": "font/otf",
     ".webmanifest": "application/manifest+json",
+    ".m3u": "audio/x-mpegurl; charset=utf-8",
+    ".m3u8": "application/vnd.apple.mpegurl",
+}
+
+# Playlists déposées dans le volume (DATA_DIR/source), servies publiquement
+# sous /source/. Uniquement depuis le volume : pas de rebuild pour les
+# remplacer, et aucune lecture possible en dehors de ce dossier.
+SOURCE_DIR = os.path.join(DATA_DIR, "source")
+SOURCE_TYPES = {
+    ".m3u": "audio/x-mpegurl; charset=utf-8",
+    ".m3u8": "application/vnd.apple.mpegurl",
+    ".txt": "text/plain; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
 }
 
 LOCK = threading.Lock()
@@ -449,6 +462,46 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def serve_source(self, path):
+        """Sert DATA_DIR/source/<fichier> ; /source/ en liste le contenu."""
+        rel = unquote(path[len("/source/"):]).strip("/") if path.startswith("/source/") else ""
+        if not rel:
+            items = []
+            if os.path.isdir(SOURCE_DIR):
+                for name in sorted(os.listdir(SOURCE_DIR)):
+                    full = os.path.join(SOURCE_DIR, name)
+                    if (name.startswith(".") or not os.path.isfile(full)
+                            or os.path.splitext(name)[1].lower() not in SOURCE_TYPES):
+                        continue
+                    items.append((name, os.path.getsize(full)))
+            rows = "".join(
+                f'<li><a href="/source/{html.escape(n)}">{html.escape(n)}</a>'
+                f" <small>{human(s)}</small></li>" for n, s in items)
+            body = ("<!DOCTYPE html><html lang='fr'><meta charset='utf-8'>"
+                    "<title>Sources Zappio</title><h1>Sources Zappio</h1>"
+                    f"<ul>{rows or '<li>aucune playlist</li>'}</ul>")
+            self.reply_html(200, body)
+            return
+        if ".." in rel.split("/"):
+            self.reply_html(404, PLACEHOLDER)
+            return
+        ext = os.path.splitext(rel)[1].lower()
+        full = os.path.normpath(os.path.join(SOURCE_DIR, rel))
+        root = os.path.normpath(SOURCE_DIR)
+        if (not full.startswith(root + os.sep) or ext not in SOURCE_TYPES
+                or not os.path.isfile(full)):
+            self.serve_not_found()
+            return
+        with open(full, "rb") as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", SOURCE_TYPES[ext])
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
     def serve_not_found(self):
         index = os.path.join(SITE_DIR, "index.html")
         if os.path.isfile(index):
@@ -528,6 +581,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_apk(full, name)
             return
 
+        # Playlists du volume : /source/ (liste) et /source/<fichier>.
+        if raw_path == "/source":
+            self.reply_html(308, "", {"Location": "/source/"})
+            return
+        if raw_path.startswith("/source/"):
+            self.serve_source(raw_path)
+            return
+
         # Tout le reste = la page publique.
         self.serve_site(raw_path)
 
@@ -548,6 +609,21 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/apk/latest.json":
             empty(200 if latest_apk() else 404, "application/json; charset=utf-8")
+            return
+
+        if raw_path.startswith("/source/"):
+            rel = unquote(raw_path[len("/source/"):]).strip("/")
+            ext = os.path.splitext(rel)[1].lower()
+            full = os.path.normpath(os.path.join(SOURCE_DIR, rel))
+            if (rel and ".." not in rel.split("/") and ext in SOURCE_TYPES
+                    and os.path.isfile(full)):
+                empty(200, SOURCE_TYPES[ext])
+            else:
+                empty(404)
+            return
+
+        if path == "/source":
+            empty(200, "text/html; charset=utf-8")
             return
 
         target = ""
