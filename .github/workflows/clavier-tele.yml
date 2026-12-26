@@ -9,8 +9,12 @@ jobs:
   essai:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['android-36;google-tv;x86_64', 'android-36;android-tv;x86_64']
     env:
-      NEW: e1594adf6dfe79e3d09eeef024dea8b8f061920d
+      NEW: a8ad582
       OLD: 32733d2
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
@@ -32,14 +36,23 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$sdk/sdkmanager" --install emulator platform-tools "system-images;android-36;google-tv;x86_64" > /dev/null
+          yes | "$sdk/sdkmanager" --install emulator platform-tools "system-images;${{ matrix.image }}" > /dev/null
           df -h / | cat
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$sdk/avdmanager" create avd -n tele -k "system-images;android-36;google-tv;x86_64" -d tv_1080p
+          echo no | "$sdk/avdmanager" create avd -n tele -k "system-images;${{ matrix.image }}" -d tv_1080p
+          # La clé doit exister avant le démarrage : la télé la reçoit à ce moment.
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          ls -la ~/.android
           nohup "$ANDROID_HOME/emulator/emulator" -avd tele -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/emu.log" 2>&1 &
           sleep 20
           tail -5 "$RUNNER_TEMP/emu.log"
           pgrep -f 'avd tele' > /dev/null
+          for i in $(seq 1 90); do
+            "$ANDROID_HOME/platform-tools/adb" devices | sed -n 2p
+            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && exit 0
+            sleep 4
+          done
+          exit 1
       - name: Compiler les deux versions
         run: |
           set -euo pipefail
@@ -54,7 +67,6 @@ jobs:
         run: |
           adb="$ANDROID_HOME/platform-tools/adb"
           timeout 400 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -20 "$RUNNER_TEMP/emu.log"; exit 1; }
-          sleep 20
           key() { for k in "$@"; do "$adb" shell input keyevent "$k"; sleep 1; done; }
           texte() { "$adb" shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; "$adb" shell cat /sdcard/d.xml | grep -o '<node[^>]*EditText[^>]*>' | sed -E 's/.* text="([^"]*)".*/champ=[\1]/'; }
           photo() { "$adb" exec-out screencap -p > s.png; convert s.png -resize 640x -quality 55 s.jpg; echo "PHOTO $1 $(base64 -w0 s.jpg)"; }
