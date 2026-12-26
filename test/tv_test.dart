@@ -531,4 +531,14 @@ void main() {
     expect(find.text('En attente de ses données'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('clavier ouvert : la page ne se tasse pas', (tester) async {
+    await start(tester);
+    final before = tester.getRect(find.text('Réglages'));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 600);
+    addTearDown(tester.view.resetViewInsets);
+    await settle(tester);
+    expect(tester.getRect(find.text('Réglages')), before);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -223,6 +223,8 @@ class _TvShellState extends State<TvShell> {
           if (!didPop) _back();
         },
         child: Scaffold(
+          // Le clavier s'ouvre avec la fenêtre d'Android, par-dessus : rien à tasser.
+          resizeToAvoidBottomInset: false,
           body: Stack(
             fit: StackFit.expand,
             children: [
