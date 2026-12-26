@@ -485,7 +485,7 @@ void main() {
     await wait();
     await tap(tester, find.byTooltip('Réglages'));
     expect(find.text('2 sources réunies, sans doublon'), findsOneWidget);
-    await act(find.text('perso.m3u'));
+    await act(find.byTooltip('Options de perso.m3u'));
     await act(find.text('Renommer'));
     await tester.enterText(find.byType(TextField), 'Ma liste');
     await act(find.text('Enregistrer'));
@@ -496,8 +496,18 @@ void main() {
     // La dernière source active reste.
     await act(find.text('Ma liste'));
     await act(find.text('Supprimer'));
+    await act(find.widgetWithText(FilledButton, 'Supprimer'));
     expect(find.textContaining('au moins une source'), findsOneWidget);
     expect(catalog.sources, hasLength(2));
+
+    // L'autre, elle, s'enlève, sauf si l'on renonce.
+    for (final answer in ['Annuler', 'Supprimer']) {
+      await act(find.byTooltip('Options de example.invalid'));
+      await act(find.text('Supprimer'));
+      expect(catalog.sources, hasLength(2));
+      await act(find.text(answer).last);
+    }
+    expect(catalog.sources.single.label, 'Ma liste');
     expect(tester.takeException(), isNull);
   });
 

@@ -54,18 +54,44 @@ Future<void> showSource(
           ListTile(
             leading: const Icon(Icons.delete_outline),
             title: const Text('Supprimer'),
-            subtitle: const Text(
-              'Vos favoris reviendront si vous la remettez',
-              style: TextStyle(color: ZColors.muted),
-            ),
-            onTap: () =>
-                Navigator.pop(sheet, () => catalog.removeSource(source)),
+            onTap: () => Navigator.pop(sheet, () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (_) => _RemoveDialog(label: source.label),
+              );
+              if (confirmed ?? false) await catalog.removeSource(source);
+            }),
           ),
         ],
       ),
     ),
   );
   if (action != null && context.mounted) await runLoading(context, action);
+}
+
+class _RemoveDialog extends StatelessWidget {
+  const _RemoveDialog({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Supprimer cette source ?'),
+    content: Text(
+      '« $label » et ses chaînes seront retirées. Vos favoris reviendront si '
+      'vous la remettez.',
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Annuler'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, true),
+        child: const Text('Supprimer'),
+      ),
+    ],
+  );
 }
 
 class _RenameDialog extends StatefulWidget {

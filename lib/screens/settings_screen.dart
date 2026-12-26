@@ -184,18 +184,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: source.label,
             subtitle: _describe(source),
             onTap: () => showSource(context, _catalog, source),
-            trailing: Semantics(
-              label: 'Utiliser ${source.label}',
-              child: Switch(
-                value: source.enabled,
-                inactiveThumbColor: ZColors.muted,
-                onChanged: _catalog.loading
-                    ? null
-                    : (value) => runLoading(
-                        context,
-                        () => _catalog.enableSource(source, value),
-                      ),
-              ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(
+                  label: 'Utiliser ${source.label}',
+                  child: Switch(
+                    value: source.enabled,
+                    inactiveThumbColor: ZColors.muted,
+                    onChanged: _catalog.loading
+                        ? null
+                        : (value) => runLoading(
+                            context,
+                            () => _catalog.enableSource(source, value),
+                          ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Options de ${source.label}',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.more_vert, color: ZColors.muted),
+                  onPressed: () => showSource(context, _catalog, source),
+                ),
+              ],
             ),
           ),
         _Tile(
