@@ -43,7 +43,7 @@ dependencies:
   # Version figée : dans la 7.4.4, la partie Android n'écoute plus les messages
   # envoyés par la partie Dart, et aucune chaîne ne démarre.
   # Voir test/vlc_plugin_test.dart avant de la changer.
-  # Copie corrigée, voir son README.md.
+  # Copie de la 7.4.3, dont l’arrêt ne fige plus l’application. Voir son README.md.
   flutter_vlc_player:
     path: packages/flutter_vlc_player
   path_provider: ^2.1.7
