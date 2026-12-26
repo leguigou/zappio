@@ -18,6 +18,7 @@ import 'tv_player.dart';
 import 'tv_widgets.dart';
 
 enum _Section {
+  search('Recherche', Icons.search),
   live('Direct', Icons.live_tv),
   channels('Chaînes', Icons.explore_outlined),
   videos('Vidéos', Icons.video_library_outlined),
@@ -279,6 +280,11 @@ class _TvShellState extends State<TvShell> {
   Widget _buildSection(BuildContext context) => switch (_section) {
     _Section.channels => TvChannelsPage(catalog: _catalog, onPlay: _play),
     _Section.videos => TvVideosPage(
+      catalog: _catalog,
+      onPlay: _play,
+      onOpen: _open,
+    ),
+    _Section.search => TvSearchPage(
       catalog: _catalog,
       onPlay: _play,
       onOpen: _open,

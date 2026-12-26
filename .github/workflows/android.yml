@@ -110,6 +110,7 @@ jobs:
             unzip -Z1 "$tele" 'lib/*' > "$RUNNER_TEMP/tele.txt"
             grep -q 'libvlc.so' "$RUNNER_TEMP/tele.txt"
             grep -q 'libsqlite3.*\.so' "$RUNNER_TEMP/tele.txt"
+            unzip -p "$tele" 'lib/*/libsqlite3*.so' | grep -ac 'remove_diacritics' >/dev/null
             tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
             "$tools/aapt2" dump badging "$tele" > "$RUNNER_TEMP/tele.txt"
             grep -q "leanback-launchable-activity" "$RUNNER_TEMP/tele.txt"
@@ -130,6 +131,8 @@ jobs:
           grep -q 'libvlc.so' out/contenu.txt
           grep -q 'libsqlite3.*\.so' out/contenu.txt
           rm out/contenu.txt
+          # La recherche dans le guide a besoin de FTS5.
+          unzip -p "$apk" 'lib/*/libsqlite3*.so' | grep -ac 'remove_diacritics' >/dev/null
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           # L'application compare ce numéro à celui du dépôt : ils doivent être égaux.
           "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"

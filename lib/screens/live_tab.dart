@@ -23,6 +23,7 @@ class LiveTab extends StatefulWidget {
     required this.updates,
     required this.onPlay,
     required this.onExplore,
+    required this.onSearch,
     required this.onShowVideos,
     required this.onShowRecents,
     required this.onEditFavorites,
@@ -32,6 +33,7 @@ class LiveTab extends StatefulWidget {
   final Updates updates;
   final ValueChanged<Channel> onPlay;
   final VoidCallback onExplore;
+  final VoidCallback onSearch;
   final ValueChanged<PlaylistSource> onShowVideos;
   final VoidCallback onShowRecents;
   final VoidCallback onEditFavorites;
@@ -80,6 +82,12 @@ class _LiveTabState extends State<LiveTab> {
                   children: [
                     const ZappioLogo(),
                     const Spacer(),
+                    IconButton(
+                      tooltip: 'Rechercher',
+                      iconSize: 28,
+                      icon: const Icon(Icons.search),
+                      onPressed: widget.onSearch,
+                    ),
                     IconButton(
                       tooltip: 'Réglages',
                       iconSize: 28,

@@ -5,9 +5,11 @@ import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
+import '../services/search.dart';
 import '../services/video_library.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/programme_widgets.dart';
 import '../widgets/video_widgets.dart';
 import 'tv_widgets.dart';
 
@@ -127,19 +129,12 @@ class TvChannelsPage extends StatelessWidget {
   }
 
   Future<void> _search(BuildContext context) async {
-    final query = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rechercher une chaîne'),
-        content: TextFormField(
-          initialValue: catalog.query,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          onFieldSubmitted: (text) => Navigator.pop(context, text),
-        ),
-      ),
+    final query = await _askQuery(
+      context,
+      title: 'Rechercher une chaîne',
+      initial: catalog.query,
     );
-    if (query != null) catalog.search(query.trim());
+    if (query != null) catalog.search(query);
   }
 
   @override
@@ -255,6 +250,205 @@ class TvChannelsPage extends StatelessWidget {
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// Saisie au clavier de la télé, ou à la voix s'il le permet.
+Future<String?> _askQuery(
+  BuildContext context, {
+  required String title,
+  required String initial,
+}) => showDialog<String>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: Text(title),
+    content: TextFormField(
+      initialValue: initial,
+      autofocus: true,
+      textInputAction: TextInputAction.search,
+      onFieldSubmitted: (text) => Navigator.pop(context, text.trim()),
+    ),
+  ),
+);
+
+/// Recherche dans les chaînes, les vidéos et le guide TV à la fois.
+class TvSearchPage extends StatefulWidget {
+  const TvSearchPage({
+    super.key,
+    required this.catalog,
+    required this.onPlay,
+    required this.onOpen,
+  });
+
+  final Catalog catalog;
+  final TvPlay onPlay;
+  final TvOpen onOpen;
+
+  @override
+  State<TvSearchPage> createState() => _TvSearchPageState();
+}
+
+class _TvSearchPageState extends State<TvSearchPage> {
+  String _query = '';
+
+  Future<void> _ask() async {
+    final query = await _askQuery(
+      context,
+      title: 'Chaîne, film, émission…',
+      initial: _query,
+    );
+    if (query != null && mounted) setState(() => _query = query);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final catalog = widget.catalog;
+    final results = SearchResults.of(
+      _query,
+      catalog: catalog,
+      guide: GuideScope.of(context),
+      availability: AvailabilityScope.of(context),
+    );
+    final channels = results.channels.take(_maxRail).toList();
+    final videos = results.videos.take(_maxRail).toList();
+    final broadcasts = results.broadcasts;
+    final poster = catalog.usesPosters(videos);
+    return ListView(
+      padding: EdgeInsets.symmetric(vertical: tvMargin.top),
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: tvMargin.left),
+          child: Row(
+            spacing: 24,
+            children: [
+              const TvTitle('Recherche'),
+              TvPill(
+                icon: Icons.search,
+                text: _query.isEmpty ? 'Chaîne, film, émission…' : _query,
+                selected: _query.isNotEmpty,
+                autofocus: true,
+                onTap: _ask,
+              ),
+            ],
+          ),
+        ),
+        if (results.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 80),
+            child: EmptyState(
+              icon: _query.isEmpty ? Icons.search : Icons.search_off,
+              message: _query.isEmpty
+                  ? 'Appuyez sur OK pour écrire votre recherche.'
+                  : _query.length < 2
+                  ? 'Écrivez au moins deux lettres.'
+                  : 'Rien ne correspond à « $_query ».',
+            ),
+          ),
+        if (channels.isNotEmpty)
+          TvRail(
+            title: 'Chaînes',
+            height: TvChannelCard.height,
+            keys: [for (final channel in channels) channel.key],
+            itemBuilder: (index) => TvChannelCard(
+              channel: channels[index],
+              onTap: () => widget.onPlay(channels[index], list: channels),
+            ),
+          ),
+        if (videos.isNotEmpty)
+          TvRail(
+            title: 'Vidéos',
+            height: TvVideoCard.heightOf(poster: poster),
+            keys: [for (final item in videos) _keyOf(item)],
+            itemBuilder: (index) => TvVideoCard(
+              item: videos[index],
+              catalog: catalog,
+              poster: poster,
+              onTap: () => _openItem(
+                videos[index],
+                catalog: catalog,
+                onPlay: widget.onPlay,
+                onOpen: widget.onOpen,
+              ),
+            ),
+          ),
+        if (broadcasts.isNotEmpty)
+          TvRail(
+            title: 'À la télé',
+            height: 124,
+            keys: [
+              for (final (:channel, :programme) in broadcasts)
+                '${channel.key} ${programme.start}',
+            ],
+            itemBuilder: (index) => _TvBroadcastCard(
+              broadcast: broadcasts[index],
+              onPlay: widget.onPlay,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _TvBroadcastCard extends StatelessWidget {
+  const _TvBroadcastCard({required this.broadcast, required this.onPlay});
+
+  final Broadcast broadcast;
+  final TvPlay onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final (:channel, :programme) = broadcast;
+    final now = GuideScope.of(context).now();
+    return SizedBox(
+      width: 300,
+      child: TvButton(
+        onTap: () => showProgramme(
+          context,
+          channel,
+          programme,
+          onWatch: () => onPlay(channel),
+        ),
+        builder: (_, focused) => Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: focused ? ZColors.surfaceHigh : ZColors.surface,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  [programme.title, ?programme.subtitle].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                channel.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 15),
+              ),
+              Text(
+                broadcastTime(programme, now),
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: programme.start.isAfter(now)
+                      ? ZColors.muted
+                      : ZColors.lime,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -24,11 +24,45 @@ class VideosTab extends StatelessWidget {
     required this.catalog,
     required this.navigator,
     required this.onPlay,
+    required this.onSearch,
   });
 
   final Catalog catalog;
   final GlobalKey<NavigatorState> navigator;
   final PlayVideo onPlay;
+  final VoidCallback onSearch;
+
+  /// Ouvre la fiche d'une vidéo ou d'une série par-dessus la page en cours.
+  static void openItem(
+    BuildContext context,
+    Catalog catalog,
+    PlayVideo onPlay,
+    LibraryItem item,
+  ) => Navigator.push(
+    context,
+    _route(switch (item) {
+      Show() => _ShowPage(catalog: catalog, onPlay: onPlay, show: item),
+      SingleVideo(:final video) => _VideoPage(
+        catalog: catalog,
+        onPlay: onPlay,
+        video: video,
+      ),
+    }),
+  );
+
+  /// Ouvre une grille de vidéos par-dessus la page en cours.
+  static void openItems(
+    BuildContext context,
+    Catalog catalog,
+    PlayVideo onPlay, {
+    required String title,
+    required List<LibraryItem> Function() items,
+  }) => Navigator.push(
+    context,
+    _route(
+      _GridPage(catalog: catalog, onPlay: onPlay, title: title, items: items),
+    ),
+  );
 
   /// Montre les vidéos d'une seule source.
   static void showVideos(
@@ -57,8 +91,9 @@ class VideosTab extends StatelessWidget {
         onNotification: (_) => true,
         child: Navigator(
           key: navigator,
-          onGenerateRoute: (_) =>
-              _route(_HomePage(catalog: catalog, onPlay: onPlay)),
+          onGenerateRoute: (_) => _route(
+            _HomePage(catalog: catalog, onPlay: onPlay, onSearch: onSearch),
+          ),
         ),
       );
 }
@@ -85,14 +120,7 @@ abstract class _Page extends StatelessWidget {
   );
 
   void open(BuildContext context, LibraryItem item) =>
-      _push(context, switch (item) {
-        Show() => _ShowPage(catalog: catalog, onPlay: onPlay, show: item),
-        SingleVideo(:final video) => _VideoPage(
-          catalog: catalog,
-          onPlay: onPlay,
-          video: video,
-        ),
-      });
+      VideosTab.openItem(context, catalog, onPlay, item);
 
   void openShelf(BuildContext context, Shelf shelf) => _push(
     context,
@@ -221,7 +249,13 @@ class SectionTitle extends StatelessWidget {
 }
 
 class _HomePage extends _Page {
-  const _HomePage({required super.catalog, required super.onPlay});
+  const _HomePage({
+    required super.catalog,
+    required super.onPlay,
+    required this.onSearch,
+  });
+
+  final VoidCallback onSearch;
 
   @override
   Widget buildPage(BuildContext context) {
@@ -236,13 +270,10 @@ class _HomePage extends _Page {
             child: TabTitle(
               'Vidéos',
               action: IconButton(
-                tooltip: 'Rechercher une vidéo',
+                tooltip: 'Rechercher',
                 iconSize: 28,
                 icon: const Icon(Icons.search),
-                onPressed: () => _push(
-                  context,
-                  _SearchPage(catalog: catalog, onPlay: onPlay),
-                ),
+                onPressed: onSearch,
               ),
             ),
           ),
@@ -380,49 +411,6 @@ class _GridPageState extends State<_GridPage> {
   );
 }
 
-class _SearchPage extends StatefulWidget {
-  const _SearchPage({required this.catalog, required this.onPlay});
-
-  final Catalog catalog;
-  final PlayVideo onPlay;
-
-  @override
-  State<_SearchPage> createState() => _SearchPageState();
-}
-
-class _SearchPageState extends State<_SearchPage> {
-  String _query = '';
-
-  List<LibraryItem> _find() {
-    final words = normalize(_query)
-        .split(' ')
-        .where((w) => w.isNotEmpty)
-        .toList();
-    if (words.isEmpty) return const [];
-    final library = widget.catalog.library;
-    return library.itemsOf(
-      library.videos.where((video) {
-        final name = normalize(video.name);
-        return words.every(name.contains);
-      }),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => _Grid(
-    catalog: widget.catalog,
-    onPlay: widget.onPlay,
-    header: TextField(
-      autofocus: true,
-      textInputAction: TextInputAction.search,
-      decoration: const InputDecoration(hintText: 'Rechercher une vidéo'),
-      onChanged: (query) => setState(() => _query = query),
-    ),
-    items: _find,
-    empty: _query.trim().isEmpty ? '' : 'Aucune vidéo ne correspond.',
-  );
-}
-
 class _Grid extends _Page {
   const _Grid({
     required super.catalog,
@@ -430,13 +418,11 @@ class _Grid extends _Page {
     required this.header,
     required this.items,
     this.action,
-    this.empty = 'Ces vidéos ne sont plus dans vos sources.',
   });
 
   final Widget header;
   final List<LibraryItem> Function() items;
   final Widget? action;
-  final String empty;
 
   @override
   Widget buildPage(BuildContext context) {
@@ -474,9 +460,10 @@ class _Grid extends _Page {
             ),
           Expanded(
             child: items.isEmpty
-                ? empty.isEmpty
-                      ? const SizedBox.expand()
-                      : EmptyState(icon: Icons.search_off, message: empty)
+                ? const EmptyState(
+                    icon: Icons.search_off,
+                    message: 'Ces vidéos ne sont plus dans vos sources.',
+                  )
                 : CustomScrollView(slivers: [grid(context, items)]),
           ),
         ],

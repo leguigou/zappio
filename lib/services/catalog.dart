@@ -529,6 +529,19 @@ class Catalog extends ChangeNotifier {
     _origin = source.id;
   });
 
+  /// Les chaînes qui correspondent, sans tenir compte des filtres. Celles dont
+  /// le nom commence ainsi d'abord.
+  List<Channel> find(String query) {
+    final words = searchWords(query);
+    if (words.isEmpty) return const [];
+    final first = <Channel>[], others = <Channel>[];
+    for (final (channel, text) in _searchable) {
+      if (!words.every(text.contains)) continue;
+      (text.startsWith(words.first) ? first : others).add(channel);
+    }
+    return [...first, ...others];
+  }
+
   void _filter(VoidCallback change) {
     change();
     _selection++;
@@ -538,10 +551,7 @@ class Catalog extends ChangeNotifier {
 
   void _applyFilters() {
     // Chaque mot doit être présent, dans n'importe quel ordre.
-    final words = normalize(_query)
-        .split(' ')
-        .where((w) => w.isNotEmpty)
-        .toList();
+    final words = searchWords(_query);
     _visible = [
       for (final (channel, text) in _searchable)
         if ((_origin == null || channel.origins.contains(_origin)) &&

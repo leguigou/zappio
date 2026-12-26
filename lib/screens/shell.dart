@@ -21,6 +21,7 @@ import 'player_panel.dart';
 import 'playlist_actions.dart';
 import 'programme_tab.dart';
 import 'recents_page.dart';
+import 'search_page.dart';
 import 'videos_tab.dart';
 
 enum _Tab {
@@ -72,6 +73,10 @@ class _ShellState extends State<Shell> {
 
   /// La liste des chaînes récentes remplace l'accueil.
   bool _showsRecents = false;
+
+  /// La recherche est ouverte par-dessus l'onglet.
+  bool _searching = false;
+  final _found = GlobalKey<NavigatorState>();
 
   Catalog get _catalog => widget.catalog;
 
@@ -133,7 +138,7 @@ class _ShellState extends State<Shell> {
     _session.setMode(PlayerMode.mini);
     setState(() {
       _tab = tab;
-      _showsRecents = false;
+      _showsRecents = _searching = false;
     });
   }
 
@@ -158,12 +163,22 @@ class _ShellState extends State<Shell> {
     _searchFocus.requestFocus();
   }
 
+  void _openSearch() => setState(() => _searching = true);
+
+  void _closeSearch() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _searching = false);
+  }
+
   /// Retour : plein écran, puis page de lecture, puis accueil, puis sortie.
   void _back() {
     if (_session.mode == PlayerMode.fullscreen) {
       _session.setMode(PlayerMode.expanded);
     } else if (_session.mode == PlayerMode.expanded) {
       _session.setMode(PlayerMode.mini);
+    } else if (_searching) {
+      final found = _found.currentState!;
+      found.canPop() ? found.pop() : _closeSearch();
     } else if (_tab == _Tab.videos &&
         (_videos.currentState?.canPop() ?? false)) {
       _videos.currentState!.pop();
@@ -191,7 +206,8 @@ class _ShellState extends State<Shell> {
         canPop:
             _session.mode == PlayerMode.mini &&
             _tab == _Tab.live &&
-            !_showsRecents,
+            !_showsRecents &&
+            !_searching,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _back();
         },
@@ -204,51 +220,76 @@ class _ShellState extends State<Shell> {
                       ? PlayerPanel.miniHeight + PlayerPanel.miniMargin
                       : 0,
                 ),
-                child: IndexedStack(
-                  index: _tab.index,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    if (_showsRecents)
-                      RecentsPage(
-                        catalog: _catalog,
-                        current: current,
-                        onPlay: _play,
-                        onBack: _back,
-                      )
-                    else
-                      LiveTab(
-                        catalog: _catalog,
-                        updates: widget.updates,
-                        onPlay: _play,
-                        onExplore: () => _goTo(_Tab.channels),
-                        onShowVideos: _showVideos,
-                        onShowRecents: () =>
-                            setState(() => _showsRecents = true),
-                        onEditFavorites: () => _goTo(_Tab.favorites),
+                    // Garde en place l'onglet et ce qui y est ouvert.
+                    Visibility(
+                      visible: !_searching,
+                      maintainState: true,
+                      child: IndexedStack(
+                        index: _tab.index,
+                        children: [
+                          if (_showsRecents)
+                            RecentsPage(
+                              catalog: _catalog,
+                              current: current,
+                              onPlay: _play,
+                              onBack: _back,
+                            )
+                          else
+                            LiveTab(
+                              catalog: _catalog,
+                              updates: widget.updates,
+                              onPlay: _play,
+                              onExplore: () => _goTo(_Tab.channels),
+                              onSearch: _openSearch,
+                              onShowVideos: _showVideos,
+                              onShowRecents: () =>
+                                  setState(() => _showsRecents = true),
+                              onEditFavorites: () => _goTo(_Tab.favorites),
+                            ),
+                          // Recréé à chaque ouverture, pour revenir à maintenant.
+                          if (_tab == _Tab.programme)
+                            ProgrammeTab(catalog: _catalog, onPlay: _play)
+                          else
+                            const SizedBox.shrink(),
+                          ExploreTab(
+                            catalog: _catalog,
+                            current: current,
+                            searchFocus: _searchFocus,
+                            onPlay: _play,
+                          ),
+                          if (tabs.contains(_Tab.videos))
+                            VideosTab(
+                              catalog: _catalog,
+                              navigator: _videos,
+                              onPlay: _play,
+                              onSearch: _openSearch,
+                            )
+                          else
+                            const SizedBox.shrink(),
+                          FavoritesTab(
+                            catalog: _catalog,
+                            current: current,
+                            onPlay: _play,
+                          ),
+                        ],
                       ),
-                    // Recréé à chaque ouverture, pour revenir à maintenant.
-                    if (_tab == _Tab.programme)
-                      ProgrammeTab(catalog: _catalog, onPlay: _play)
-                    else
-                      const SizedBox.shrink(),
-                    ExploreTab(
-                      catalog: _catalog,
-                      current: current,
-                      searchFocus: _searchFocus,
-                      onPlay: _play,
                     ),
-                    if (tabs.contains(_Tab.videos))
-                      VideosTab(
+                    if (_searching)
+                      SearchLayer(
+                        navigator: _found,
                         catalog: _catalog,
-                        navigator: _videos,
                         onPlay: _play,
-                      )
-                    else
-                      const SizedBox.shrink(),
-                    FavoritesTab(
-                      catalog: _catalog,
-                      current: current,
-                      onPlay: _play,
-                    ),
+                        onShowChannels: (query) {
+                          _catalog
+                            ..clearFilters()
+                            ..search(query);
+                          _goTo(_Tab.channels);
+                        },
+                        onClose: _closeSearch,
+                      ),
                   ],
                 ),
               ),

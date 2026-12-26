@@ -139,6 +139,16 @@ String qualityLabel(StreamQuality quality) => switch (quality) {
 };
 
 /// Minuscules sans accents, pour la recherche et le tri.
+/// « En ce moment, jusqu'à 21:05 » ou « Demain · 21:05 – 22:40 ».
+String broadcastTime(Programme programme, DateTime now) =>
+    programme.start.isAfter(now)
+    ? '${dayLabel(programme.start, now)} · ${timeRange(programme)}'
+    : 'En ce moment, jusqu’à ${clock(programme.stop)}';
+
+/// Les mots d'une recherche, à retrouver dans n'importe quel ordre.
+List<String> searchWords(String query) =>
+    normalize(query).split(' ').where((w) => w.isNotEmpty).toList();
+
 String normalize(String text) => text.toLowerCase().replaceAllMapped(
   _accented,
   (m) => _plain[_accents.indexOf(m[0]!)],

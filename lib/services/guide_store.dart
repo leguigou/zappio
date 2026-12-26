@@ -10,7 +10,7 @@ import 'xmltv_parser.dart';
 class GuideStore {
   GuideStore(this.path) : _db = _open(path);
 
-  static const _version = 3;
+  static const _version = 4;
 
   final String path;
   final Database _db;
@@ -21,6 +21,12 @@ class GuideStore {
   late final _following = _db.prepare(
     'SELECT * FROM programme WHERE channel = ? AND stop > ? '
     'ORDER BY start LIMIT ?',
+  );
+
+  late final _search = _db.prepare(
+    'SELECT p.* FROM programme_text t '
+    'JOIN programme p ON p.channel = t.channel AND p.start = t.start '
+    'WHERE programme_text MATCH ? AND p.stop > ? ORDER BY p.start LIMIT 500',
   );
 
   static Database _open(String path) {
@@ -44,6 +50,7 @@ class GuideStore {
         db.execute('''
           DROP TABLE IF EXISTS channel;
           DROP TABLE IF EXISTS programme;
+          DROP TABLE IF EXISTS programme_text;
           CREATE TABLE channel (
             position INTEGER PRIMARY KEY,
             id TEXT NOT NULL UNIQUE,
@@ -65,6 +72,10 @@ class GuideStore {
             PRIMARY KEY (channel, start)
           ) WITHOUT ROWID;
           CREATE INDEX programme_time ON programme (stop, start);
+          CREATE VIRTUAL TABLE programme_text USING fts5(
+            title, subtitle, channel UNINDEXED, start UNINDEXED,
+            tokenize = 'unicode61 remove_diacritics 2'
+          );
         ''');
         db.userVersion = _version;
       }
@@ -143,6 +154,13 @@ class GuideStore {
       channel.close();
       outdated.close();
       programme.close();
+      if (count > 0) {
+        _db.execute(
+          'DELETE FROM programme_text; '
+          'INSERT INTO programme_text '
+          'SELECT title, subtitle, channel, start FROM programme;',
+        );
+      }
       _db.execute(count == 0 ? 'ROLLBACK' : 'COMMIT');
       return count;
     } catch (_) {
@@ -181,6 +199,20 @@ class GuideStore {
     ]))
       _programme(row),
   ];
+
+  /// Les émissions en cours ou à venir dont le titre ou le sous-titre contient
+  /// tous ces mots, ou leur début, avec leur chaîne.
+  List<(String, Programme)> search(String query, DateTime now) {
+    final words = _words.allMatches(query).map((m) => '"${m[0]}"*').join(' ');
+    if (words.isEmpty) return const [];
+    return [
+      for (final row in _search.select([words, _seconds(now)]))
+        (row['channel'] as String, _programme(row)),
+    ];
+  }
+
+  /// Sans ponctuation : elle a un sens pour SQLite.
+  static final _words = RegExp(r'[\p{L}\p{N}]+', unicode: true);
 
   /// Fin de la dernière émission.
   DateTime? end() {

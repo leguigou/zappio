@@ -39,7 +39,7 @@ Track _read(int id, String name, int number, Map<String, int> seen) {
   final language = _unknown.hasMatch(raw)
       ? null
       : _languages[raw.toLowerCase()] ?? raw;
-  final detail = (match?[1] ?? name).trim();
+  final detail = (match?[1] ?? name).trim().replaceFirst(_forced, 'Forcés');
   final parts = [
     ?language,
     if (detail.isNotEmpty &&
@@ -56,6 +56,7 @@ Track _read(int id, String name, int number, Map<String, int> seen) {
 }
 
 final _named = RegExp(r'^(.*?)(?:\s*-\s*)?\[([^\]]*)\]$');
+final _forced = RegExp(r'\bforced\b', caseSensitive: false);
 final _generic = RegExp(
   r'^(track|piste|audio|subtitles?|dvb subtitles?)?\s*\d*$',
   caseSensitive: false,

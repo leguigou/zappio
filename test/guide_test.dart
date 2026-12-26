@@ -294,6 +294,35 @@ void main() {
     }
   });
 
+  test('recherche : accents, débuts de mots, sous-titres, à venir', () {
+    final directory = Directory.systemTemp.createTempSync('zappio');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final store = GuideStore('${directory.path}/guide.db');
+    addTearDown(store.close);
+    String at(int hour, String title, [String subtitle = '']) =>
+        '<programme start="20261224${hour}0000 +0000" '
+        'stop="20261224${hour + 1}0000 +0000" channel="A">'
+        '<title>$title</title><sub-title>$subtitle</sub-title></programme>';
+    final guide =
+        '<tv><channel id="A"><display-name>A</display-name></channel>'
+        '${at(18, 'Météo passée')}${at(20, 'Météo')}'
+        '${at(21, 'Football', 'PSG / OM')}${at(22, 'L’été "indien"')}</tv>';
+    store.replaceWith(utf8.encode(guide));
+    // Un second import ne laisse pas de doublon.
+    store.replaceWith(utf8.encode(guide));
+    List<String> find(String query) => [
+      for (final (_, p) in store.search(query, DateTime.utc(2026, 12, 24, 20)))
+        p.title,
+    ];
+    expect(find('meteo'), ['Météo']);
+    expect(find('MÉT'), ['Météo']);
+    expect(find('om psg'), ['Football']);
+    expect(find('ete indien'), ['L’été "indien"']);
+    expect(find('"* - ( OR'), isEmpty);
+    expect(find("l'"), ['L’été "indien"']);
+    expect(find('?'), isEmpty);
+  });
+
   test('une base illisible est refaite', () {
     final directory = Directory.systemTemp.createTempSync('zappio');
     addTearDown(() => directory.deleteSync(recursive: true));

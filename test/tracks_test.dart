@@ -24,7 +24,7 @@ void main() {
         'Français · VFF',
         'Anglais',
         'Piste 4',
-        'Français · Forced',
+        'Français · Forcés',
         'Version originale',
         'Piste 7',
         'Klingon',
@@ -41,7 +41,7 @@ void main() {
       9: 'Track 3 - [English]',
     });
     expect(matchTrack(tracks, 'Français · VFF')?.id, 7);
-    expect(matchTrack(tracks, 'Français · Forced')?.id, 5);
+    expect(matchTrack(tracks, 'Français · Forcés')?.id, 5);
     expect(matchTrack(tracks, 'Allemand'), isNull);
     // Sans langue connue, un simple numéro ne correspond à rien.
     expect(matchTrack(readTracks({1: 'Track 1'}), 'Piste 2'), isNull);

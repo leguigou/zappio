@@ -251,6 +251,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('recherche : écrire, puis lancer un film', (tester) async {
+    await start(tester);
+    await press(tester, [up]);
+    expect(focused(), 'Recherche');
+    await press(tester, [ok, ok]);
+    await tester.enterText(find.byType(TextField), 'plage');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await settle(tester);
+    expect(focused(), 'plage');
+    await press(tester, [down, ok]);
+    expect(focused(), 'Regarder');
+    await press(tester, [ok]);
+    expect(vlc.opened.last.uri, contains('plage.mp4'));
+    await back(tester);
+    await back(tester);
+    expect(find.text('plage'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('réglages : atteints et quittés à la télécommande', (
     tester,
   ) async {

@@ -10,6 +10,7 @@ import '../models/channel.dart';
 import '../models/programme.dart';
 import 'device.dart';
 import 'guide_store.dart';
+import 'search.dart';
 import 'labels.dart';
 import 'playlist_repository.dart';
 import 'variants.dart';
@@ -74,6 +75,8 @@ class Guide extends ChangeNotifier {
   Map<String, String> _idByLowerId = const {};
   final _idByChannel = <String, String?>{};
   (List<Channel>, List<Channel>)? _covered;
+
+  static const _maxFound = 40;
 
   DateTime? get updatedAt => _date(_updatedKey);
 
@@ -246,6 +249,27 @@ class Guide extends ChangeNotifier {
     return id == null
         ? const []
         : _store?.from(id, from ?? now(), limit: limit) ?? const [];
+  }
+
+  /// Émissions en cours ou à venir sur [channels] qui correspondent à [query].
+  /// Chacune n'apparaît qu'une fois, à sa prochaine diffusion.
+  List<Broadcast> search(String query, List<Channel> channels) {
+    final byId = <String, Channel>{};
+    for (final channel in channels) {
+      if (_idOf(channel) case final id?) byId.putIfAbsent(id, () => channel);
+    }
+    final found = <(String, String?), Broadcast>{};
+    for (final (id, programme)
+        in _store?.search(query, now()) ?? const <(String, Programme)>[]) {
+      final channel = byId[id];
+      if (channel == null) continue;
+      found.putIfAbsent((
+        programme.title,
+        programme.subtitle,
+      ), () => (channel: channel, programme: programme));
+      if (found.length == _maxFound) break;
+    }
+    return found.values.toList();
   }
 
   /// Fin de la dernière émission connue, ou `null` si le guide est vide.

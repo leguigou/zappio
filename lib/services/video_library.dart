@@ -139,6 +139,20 @@ class VideoLibrary {
     null => null,
   };
 
+  late final _searchable = [
+    for (final video in videos) (video, normalize(video.name)),
+  ];
+
+  /// Les vidéos et les séries qui correspondent à [query].
+  List<LibraryItem> find(String query) {
+    final words = searchWords(query);
+    if (words.isEmpty) return const [];
+    return itemsOf([
+      for (final (video, name) in _searchable)
+        if (words.every(name.contains)) video,
+    ]);
+  }
+
   /// Les séries d'abord, sans répéter chacun de leurs épisodes.
   List<LibraryItem> itemsOf(Iterable<Channel> videos) => {
     for (final video in videos)

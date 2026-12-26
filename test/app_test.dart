@@ -260,6 +260,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('recherche unique : chaînes, vidéos et émissions', (
+    tester,
+  ) async {
+    final store = GuideStore(guide.path)
+      ..replaceWith(
+        utf8.encode(
+          '''
+<tv><channel id="Info"><display-name>Info TV</display-name></channel>
+<programme start="20261224200000" stop="20261224210000" channel="Info"><title>Le journal</title><desc>Les titres du soir</desc></programme>
+<programme start="20261224210000" stop="20261224220000" channel="Info"><title>Info mer</title></programme></tv>
+'''
+              .replaceAllMapped(RegExp(r'"(\d{8})(\d\d)0000"'), (m) {
+                // Heure locale de la machine de test, quelle qu'elle soit.
+                final utc = DateTime(2026, 12, 24, int.parse(m[2]!)).toUtc();
+                final text = utc.toIso8601String().replaceAll(
+                  RegExp('[^0-9]'),
+                  '',
+                );
+                return '"${text.substring(0, 14)}"';
+              }),
+        ),
+      );
+    store.close();
+    await tester.runAsync(
+      () => catalog.importFile(
+        'v.m3u',
+        utf8.encode(
+          '$_videos#EXTINF:60 group-title="Films",Info ou intox\n'
+          'https://example.invalid/intox.mp4\n',
+        ),
+      ),
+    );
+    await start(tester);
+    await tap(tester, find.byTooltip('Rechercher').first);
+    Future<void> search(String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await settle(tester);
+    }
+
+    await search('info');
+    expect(find.text('Chaînes'), findsNWidgets(2));
+    expect(find.text('Info TV'), findsWidgets);
+    expect(find.text('Info ou intox'), findsWidgets);
+    expect(find.text('Info mer'), findsOneWidget);
+    await search('zzz');
+    expect(find.text('Rien ne correspond à « zzz ».'), findsOneWidget);
+    await search('jour');
+    expect(find.text('En ce moment, jusqu’à 21:00'), findsOneWidget);
+
+    // Le retour depuis une fiche ramène aux résultats, puis à l'accueil.
+    await search('plage');
+    await tap(tester, find.text('Plage').last);
+    expect(find.text('Films · 1 h 30'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Mes favoris'), findsOneWidget);
+
+    await tap(tester, find.byTooltip('Rechercher').first);
+    await search('sport');
+    await tap(tester, find.text('Sport TV').last);
+    expect(vlc.opened.single.uri, contains('sport.m3u8'));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('guide TV : accueil, page de lecture et suite', (tester) async {
     final store = GuideStore(guide.path)
       ..replaceWith(
@@ -833,7 +901,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await settle(tester);
 
-    await tap(tester, find.byTooltip('Rechercher une vidéo'));
+    await tap(tester, find.byTooltip('Rechercher').last);
     await tester.enterText(find.byType(TextField).last, 'suite');
     await settle(tester);
     await tap(tester, find.text('Lune').last);
