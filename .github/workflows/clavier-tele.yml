@@ -12,6 +12,7 @@ jobs:
     env:
       NEW: e1594adf6dfe79e3d09eeef024dea8b8f061920d
       OLD: 32733d2
+      ANDROID_AVD_HOME: /home/runner/avd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,8 +34,12 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$sdk/sdkmanager" --install emulator platform-tools "system-images;android-36;google-tv;x86_64" > /dev/null
           df -h / | cat
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$sdk/avdmanager" create avd -n tele -k "system-images;android-36;google-tv;x86_64" -d tv_1080p
           nohup "$ANDROID_HOME/emulator/emulator" -avd tele -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/emu.log" 2>&1 &
+          sleep 20
+          tail -5 "$RUNNER_TEMP/emu.log"
+          pgrep -f 'avd tele' > /dev/null
       - name: Compiler les deux versions
         run: |
           set -euo pipefail
@@ -62,10 +67,10 @@ jobs:
             sleep 45
             photo "$v-accueil"
             key DPAD_UP DPAD_CENTER; sleep 2; key DPAD_CENTER; sleep 5
-            "$adb" shell dumpsys input_method | grep -m2 -E 'mInputShown|mCurMethodId'
+            "$adb" shell dumpsys input_method | grep -m2 -E 'mInputShown|mCurMethodId' || true
             texte; photo "$v-ouvert"
             key DPAD_DOWN DPAD_RIGHT DPAD_CENTER DPAD_RIGHT DPAD_CENTER; sleep 1
             texte; photo "$v-ecrit"
             key ENTER; sleep 3; photo "$v-valide"
-            "$adb" shell dumpsys activity activities | grep -m1 -E 'topResumedActivity'
+            "$adb" shell dumpsys activity activities | grep -m1 -E 'topResumedActivity' || true
           done
