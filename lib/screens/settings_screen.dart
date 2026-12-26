@@ -144,13 +144,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _Tile(
                       icon: Icons.system_update,
                       title: 'Zappio ${widget.updates.installedName}',
-                      subtitle: 'Rechercher une mise à jour',
-                      trailing: _RoundButton(
-                        tooltip: 'Rechercher une mise à jour',
-                        icon: Icons.refresh,
-                        busy: _checkingUpdates,
-                        onPressed: _checkUpdates,
-                      ),
+                      subtitle: widget.updates.isSupported
+                          ? 'Rechercher une mise à jour'
+                          : 'Version d’essai pour la télé',
+                      trailing: !widget.updates.isSupported
+                          ? const SizedBox.shrink()
+                          : _RoundButton(
+                              tooltip: 'Rechercher une mise à jour',
+                              icon: Icons.refresh,
+                              busy: _checkingUpdates,
+                              onPressed: _checkUpdates,
+                            ),
                     ),
                     MergeSemantics(
                       child: _Tile(

@@ -6,6 +6,7 @@ import 'services/catalog.dart';
 import 'services/guide.dart';
 import 'services/updates.dart';
 import 'theme.dart';
+import 'tv/tv_shell.dart';
 
 class ZappioApp extends StatelessWidget {
   const ZappioApp({
@@ -14,12 +15,16 @@ class ZappioApp extends StatelessWidget {
     required this.guide,
     required this.updates,
     required this.availability,
+    this.isTv = false,
   });
 
   final Catalog catalog;
   final Guide guide;
   final Updates updates;
   final Availability availability;
+
+  /// Interface à la télécommande.
+  final bool isTv;
 
   @override
   Widget build(BuildContext context) => GuideScope(
@@ -29,13 +34,20 @@ class ZappioApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Zappio',
         debugShowCheckedModeBanner: false,
-        theme: zappioTheme(),
-        home: Shell(
-          catalog: catalog,
-          guide: guide,
-          updates: updates,
-          availability: availability,
-        ),
+        theme: isTv ? zappioTvTheme() : zappioTheme(),
+        home: isTv
+            ? TvShell(
+                catalog: catalog,
+                guide: guide,
+                updates: updates,
+                availability: availability,
+              )
+            : Shell(
+                catalog: catalog,
+                guide: guide,
+                updates: updates,
+                availability: availability,
+              ),
       ),
     ),
   );

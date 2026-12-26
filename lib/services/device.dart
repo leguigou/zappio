@@ -3,6 +3,19 @@ import 'package:flutter/services.dart';
 /// `network` décrit la connexion pour le diagnostic.
 typedef DeviceState = ({bool wifi, String network, int freeBytes});
 
+/// L'appareil est une télé, ou une clé branchée dessus.
+Future<bool> readIsTv() async {
+  try {
+    return await const MethodChannel('zappio/device')
+            .invokeMethod<bool>('isTv') ??
+        false;
+  } on MissingPluginException {
+    return false;
+  } on PlatformException {
+    return false;
+  }
+}
+
 /// Connexion et place libre du téléphone. `null` si Android ne répond pas.
 Future<DeviceState?> readDevice() async {
   try {

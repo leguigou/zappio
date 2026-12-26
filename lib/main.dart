@@ -11,6 +11,7 @@ import 'app.dart';
 import 'services/availability.dart';
 import 'services/catalog.dart';
 import 'services/channel_index.dart';
+import 'services/device.dart';
 import 'services/diagnostics.dart';
 import 'services/guide.dart';
 import 'services/playlist_repository.dart';
@@ -33,8 +34,10 @@ Future<void> main() async {
   final preferences = await SharedPreferences.getInstance();
   final cache = await getTemporaryDirectory();
   final package = await PackageInfo.fromPlatform();
+  final isTv = await readIsTv();
   runApp(
     ZappioApp(
+      isTv: isTv,
       catalog: Catalog(
         PlaylistRepository(directory: directory, preferences: preferences),
         index: ChannelIndex(
@@ -51,6 +54,7 @@ Future<void> main() async {
         directory: Directory('${cache.path}/updates'),
         installedCode: int.parse(package.buildNumber),
         installedName: package.version,
+        isSupported: !isTv,
       ),
     ),
   );

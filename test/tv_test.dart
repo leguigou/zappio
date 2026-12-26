@@ -1,0 +1,268 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_vlc_player_platform_interface/flutter_vlc_player_platform_interface.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zappio/app.dart';
+import 'package:zappio/services/availability.dart';
+import 'package:zappio/services/catalog.dart';
+import 'package:zappio/services/guide.dart';
+import 'package:zappio/services/playlist_repository.dart';
+import 'package:zappio/services/updates.dart';
+import 'package:zappio/tv/tv_player.dart';
+
+import 'fake_vlc.dart';
+
+const _playlist = '''
+#EXTM3U
+#EXTINF:-1 tvg-id="A.fr" group-title="News",Info TV
+https://example.invalid/info.m3u8
+#EXTINF:-1 tvg-id="B.de" group-title="Sports",Sport TV
+https://example.invalid/sport.m3u8
+#EXTINF:5400 group-title="Films",Plage
+https://example.invalid/plage.mp4
+#EXTINF:5400 group-title="Films",Montagne
+https://example.invalid/montagne.mp4
+#EXTINF:-1 group-title="Séries",Lune S01E01
+https://example.invalid/1.mkv
+#EXTINF:-1 group-title="Séries",Lune S01E02
+https://example.invalid/2.mkv
+''';
+
+/// Tout se fait à la télécommande : aucun appui sur l'écran.
+void main() {
+  final vlc = FakeVlc();
+  VlcPlayerPlatform.instance = vlc;
+  late Catalog catalog;
+  late Directory directory;
+  late SharedPreferences preferences;
+  var updateRequests = 0;
+
+  setUp(() async {
+    vlc.opened.clear();
+    vlc.sought.clear();
+    updateRequests = 0;
+    SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMessageHandler(
+          'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
+          (_) async => const StandardMessageCodec().encodeMessage([null]),
+        );
+    directory = Directory.systemTemp.createTempSync('zappio-tv');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    preferences = await SharedPreferences.getInstance();
+    catalog = Catalog(
+      PlaylistRepository(
+        directory: directory,
+        preferences: preferences,
+        client: MockClient(
+          (_) async => http.Response.bytes(utf8.encode(_playlist), 200),
+        ),
+      ),
+    );
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  Future<void> start(WidgetTester tester) async {
+    // Une télé en 1080p.
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(
+      () => catalog.importUrl('https://example.invalid/list.m3u'),
+    );
+    final guide = Guide(
+      path: '${directory.path}/guide.db',
+      preferences: preferences,
+      client: MockClient((_) async => http.Response('', 404)),
+    );
+    final updates = Updates(
+      directory: Directory('${directory.path}/updates'),
+      installedCode: 1,
+      installedName: '0.9.0',
+      isSupported: false,
+      client: MockClient((_) async {
+        updateRequests++;
+        return http.Response('', 404);
+      }),
+    );
+    final availability = Availability(
+      preferences: preferences,
+      client: MockClient(
+        (_) async => http.Response('#EXTM3U\n#EXTINF:2,\na.ts', 200),
+      ),
+      device: () async => (wifi: true, network: 'Wi-Fi', freeBytes: 0),
+    );
+    addTearDown(guide.dispose);
+    addTearDown(updates.dispose);
+    addTearDown(availability.dispose);
+    await tester.pumpWidget(
+      ZappioApp(
+        catalog: catalog,
+        guide: guide,
+        updates: updates,
+        availability: availability,
+        isTv: true,
+      ),
+    );
+    await settle(tester);
+  }
+
+  Future<void> press(WidgetTester tester, List<LogicalKeyboardKey> keys) async {
+    for (final key in keys) {
+      await tester.sendKeyEvent(key);
+      await settle(tester);
+    }
+  }
+
+  Future<void> back(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+  }
+
+  /// Texte de l'élément choisi.
+  String focused() {
+    final texts = <String>[];
+    void visit(Element element) {
+      if (element.widget case Text(:final data?)) texts.add(data);
+      element.visitChildren(visit);
+    }
+
+    final node = FocusManager.instance.primaryFocus!;
+    (node.context! as Element).visitChildren(visit);
+    return texts.join(' ');
+  }
+
+  const up = LogicalKeyboardKey.arrowUp, down = LogicalKeyboardKey.arrowDown;
+  const left = LogicalKeyboardKey.arrowLeft;
+  const right = LogicalKeyboardKey.arrowRight;
+  const ok = LogicalKeyboardKey.select;
+
+  testWidgets('chaîne : la lancer, zapper, revenir où l’on était', (
+    tester,
+  ) async {
+    await start(tester);
+    expect(focused(), 'Direct');
+    await press(tester, [right, ok]);
+    expect(vlc.opened.last.uri, contains('info.m3u8'));
+    vlc.emit(VlcMediaEventType.playing);
+    await settle(tester);
+    expect(find.text('Pause'), findsOneWidget);
+
+    await press(tester, [down]);
+    expect(vlc.opened.last.uri, contains('sport.m3u8'));
+    vlc.emit(VlcMediaEventType.playing);
+    await settle(tester);
+    // Les commandes s'effacent, et OK les rappelle sans couper le direct.
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('Pause'), findsNothing);
+    await press(tester, [ok]);
+    expect(focused(), 'Pause');
+    await press(tester, [right, ok]);
+    expect(catalog.favoriteChannels().single.name, 'Sport TV');
+
+    // Retour cache les commandes, puis ferme.
+    await back(tester);
+    expect(find.byType(TvPlayer), findsOneWidget);
+    expect(find.text('Pause'), findsNothing);
+    await back(tester);
+    expect(find.byType(TvPlayer), findsNothing);
+    expect(FocusManager.instance.primaryFocus!.context, isNotNull);
+    expect(updateRequests, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('film : fiche, avance de dix secondes, retours', (tester) async {
+    await start(tester);
+    await press(tester, [down, down]);
+    expect(focused(), 'Vidéos');
+    await press(tester, [ok, right, right, ok]);
+    expect(focused(), 'Regarder');
+    expect(find.text('Montagne'), findsWidgets);
+    await press(tester, [ok]);
+    expect(vlc.opened.last.uri, contains('montagne.mp4'));
+    const total = Duration(minutes: 90);
+    vlc.emit(VlcMediaEventType.playing, duration: total);
+    await settle(tester);
+    vlc.emit(
+      VlcMediaEventType.timeChanged,
+      isPlaying: true,
+      position: const Duration(minutes: 10),
+      duration: total,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(right);
+    }
+    await tester.pump();
+    expect(find.text('10:30'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    // Un seul déplacement pour trois appuis.
+    expect(vlc.sought, [const Duration(minutes: 10, seconds: 30)]);
+
+    await back(tester);
+    expect(focused(), 'Reprendre');
+    await back(tester);
+    // On retrouve l'affiche d'où l'on venait.
+    await press(tester, [ok]);
+    expect(find.text('Depuis le début'), findsOneWidget);
+    await back(tester);
+    await back(tester);
+    expect(focused(), 'Vidéos');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('série : choisir un épisode', (tester) async {
+    await start(tester);
+    await press(tester, [down, down, ok, right, down, ok]);
+    expect(focused(), startsWith('Regarder'));
+    await press(tester, [down, down, ok]);
+    expect(vlc.opened.last.uri, contains('2.mkv'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('chaînes : filtrer par pays, puis lancer', (tester) async {
+    await start(tester);
+    await press(tester, [down, ok]);
+    expect(focused(), 'Rechercher');
+    await press(tester, [right, ok]);
+    expect(focused(), 'Tous les pays');
+    await press(tester, [down, down, ok]);
+    expect(catalog.country, 'de');
+    expect(find.text('Info TV'), findsNothing);
+    await press(tester, [down, ok]);
+    expect(vlc.opened.last.uri, contains('sport.m3u8'));
+    await back(tester);
+    await press(tester, [up]);
+    expect(find.text('1 chaîne'), findsOneWidget);
+    await press(tester, [left, left, left]);
+    expect(focused(), 'Chaînes');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('réglages : atteints et quittés à la télécommande', (
+    tester,
+  ) async {
+    await start(tester);
+    await press(tester, [down, down, down]);
+    expect(focused(), 'Réglages');
+    await press(tester, [ok]);
+    expect(find.text('Réglages'), findsWidgets);
+    await press(tester, [down, down, down]);
+    expect(FocusManager.instance.primaryFocus!.rect.top, greaterThan(0));
+    await back(tester);
+    expect(focused(), 'Réglages');
+    expect(tester.takeException(), isNull);
+  });
+}

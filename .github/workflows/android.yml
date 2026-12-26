@@ -99,6 +99,21 @@ jobs:
           flutter build apk --release --target-platform android-arm64 --split-per-abi
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "out/Zappio-$VERSION.apk"
+          # Version d'essai pour les télés, dont l'Android est souvent en 32 bits.
+          # Jamais publiée : le dépôt ne connaît que l'APK du téléphone.
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            flutter build apk --release --target-platform android-arm --split-per-abi
+            mkdir -p out-tele
+            tele="out-tele/Zappio-Tele-$VERSION.apk"
+            cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "$tele"
+            test "$(unzip -Z1 "$tele" 'lib/*' | cut -d/ -f2 | sort -u)" = "armeabi-v7a"
+            unzip -Z1 "$tele" 'lib/*' > "$RUNNER_TEMP/tele.txt"
+            grep -q 'libvlc.so' "$RUNNER_TEMP/tele.txt"
+            grep -q 'libsqlite3.*\.so' "$RUNNER_TEMP/tele.txt"
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$tools/aapt2" dump badging "$tele" > "$RUNNER_TEMP/tele.txt"
+            grep -q "leanback-launchable-activity" "$RUNNER_TEMP/tele.txt"
+          fi
 
       - name: Vérifier l’APK
         env:
@@ -127,6 +142,15 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: out/*.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Fournir l’APK télé
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: out-tele/*.apk
           archive: false
           if-no-files-found: error
           retention-days: 14

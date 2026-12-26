@@ -78,7 +78,11 @@ class MainActivity : FlutterActivity() {
         val network = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zappio/device")
             .setMethodCallHandler { call, result ->
-                if (call.method == "read") {
+                if (call.method == "isTv") {
+                    result.success(
+                        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
+                    )
+                } else if (call.method == "read") {
                     result.success(
                         mapOf(
                             "wifi" to onWifi(network),

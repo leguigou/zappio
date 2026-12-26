@@ -82,3 +82,27 @@ ThemeData zappioTheme() {
     ),
   );
 }
+
+/// Les boutons ordinaires (réglages, panneaux) doivent montrer ce que la
+/// télécommande a choisi.
+ThemeData zappioTvTheme() {
+  final base = zappioTheme();
+  final outline = ButtonStyle(
+    side: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.focused)
+          ? const BorderSide(color: Colors.white, width: 3)
+          : null,
+    ),
+  );
+  return base.copyWith(
+    focusColor: ZColors.lime.withValues(alpha: 0.28),
+    filledButtonTheme: FilledButtonThemeData(
+      style: outline.merge(base.filledButtonTheme.style),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: outline.merge(base.outlinedButtonTheme.style),
+    ),
+    textButtonTheme: TextButtonThemeData(style: outline),
+    iconButtonTheme: IconButtonThemeData(style: outline),
+  );
+}

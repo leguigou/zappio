@@ -51,6 +51,7 @@ class Updates extends ChangeNotifier {
     required this.directory,
     required this.installedCode,
     required this.installedName,
+    this.isSupported = true,
     http.Client? client,
   }) : _client = client ?? http.Client();
 
@@ -65,6 +66,9 @@ class Updates extends ChangeNotifier {
   final Directory directory;
   final int installedCode;
   final String installedName;
+
+  /// Le dépôt n'a que la version du téléphone, qu'une télé refuserait.
+  final bool isSupported;
   final http.Client _client;
 
   AppUpdate? _update;
@@ -92,6 +96,7 @@ class Updates extends ChangeNotifier {
   /// Cherche une version plus récente. Lève une exception sans réseau ou si
   /// le dépôt répond mal.
   Future<void> check() async {
+    if (!isSupported) return;
     if (_checking || _status == UpdateStatus.downloading) return;
     _checking = true;
     try {

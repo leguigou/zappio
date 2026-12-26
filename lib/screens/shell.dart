@@ -6,13 +6,11 @@ import '../models/channel.dart';
 import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
-import '../services/picture_check.dart';
 import '../services/picture_in_picture.dart';
 import '../services/player_session.dart';
 import '../services/playlist_repository.dart';
-import '../services/time_shift.dart';
+import '../services/session_factory.dart';
 import '../services/updates.dart';
-import '../services/video_check.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import 'diagnostic_sheet.dart';
@@ -58,22 +56,10 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  late final _session = PlayerSession(
-    onOpened: _catalog.addRecent,
-    quality: _catalog.quality,
-    onQualityChanged: _catalog.saveQuality,
-    debug: _catalog.debug,
-    findPicture: findPicture,
-    onStarted: widget.availability.played,
-    onFailed: widget.availability.failed,
-    isRecorded: isRecorded,
-    savedPosition: _catalog.positionOf,
-    onPosition: _catalog.savePosition,
-    onVideo: _catalog.saveDuration,
-    onWatched: _catalog.addWatched,
-    nextOf: (video) => _catalog.library.next(video)?.video,
-    newTimeShift: (source, height) =>
-        TimeShift(source: source, height: height, directory: _pauses),
+  late final _session = newSession(
+    catalog: _catalog,
+    availability: widget.availability,
+    pauses: _pauses,
   );
 
   /// Dossier temporaire de l'application, où vont les directs en pause.
