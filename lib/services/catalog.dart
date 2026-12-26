@@ -23,7 +23,8 @@ class Catalog extends ChangeNotifier {
       _recents = _repository.recents,
       _positions = _repository.positions,
       _durations = _repository.durations,
-      _watched = _repository.watched;
+      _watched = _repository.watched,
+      _posters = _repository.posters;
 
   static const maxRecents = 30;
 
@@ -44,6 +45,8 @@ class Catalog extends ChangeNotifier {
   final Map<String, Duration> _positions;
   final Map<String, Duration> _durations;
   final List<String> _watched;
+  final Map<String, bool> _posters;
+  Timer? _postersChanged;
 
   Playlist? _playlist;
   List<Channel> _channels = const [];
@@ -453,6 +456,36 @@ class Catalog extends ChangeNotifier {
       ..add(video.key);
     notifyListeners();
     await _repository.saveWatched(_watched);
+  }
+
+  /// L'image de [item] est une affiche en hauteur.
+  bool isPoster(LibraryItem item) =>
+      item.isPoster ?? _posters['${item.image}'] ?? false;
+
+  /// Le format commun de [items], pour garder une grille régulière : celui que
+  /// la playlist impose, sinon celui de la plupart des images déjà vues.
+  bool usesPosters(Iterable<LibraryItem> items) {
+    var forced = 0, seen = 0;
+    for (final item in items) {
+      if (item.isPoster case final poster?) {
+        forced += poster ? 1 : -1;
+      } else if (_posters['${item.image}'] case final poster?) {
+        seen += poster ? 1 : -1;
+      }
+    }
+    return forced != 0 ? forced > 0 : seen > 0;
+  }
+
+  /// Retient le format d'une image qui vient de s'afficher.
+  void savePoster(Uri image, bool isPoster) {
+    if (_posters['$image'] == isPoster) return;
+    _posters['$image'] = isPoster;
+    // Les images d'une page arrivent ensemble : une seule mise à jour.
+    _postersChanged ??= Timer(const Duration(milliseconds: 200), () {
+      _postersChanged = null;
+      notifyListeners();
+      _repository.savePosters(_posters).ignore();
+    });
   }
 
   /// Vidéos commencées, la dernière regardée en premier.

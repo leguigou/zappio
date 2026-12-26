@@ -16,8 +16,9 @@ final _logos = CacheManager(
   Config(DefaultCacheManager.key, maxNrOfCacheObjects: 1000),
 );
 
-/// Photos des émissions, à part : elles ne doivent pas chasser les logos.
-final _photos = CacheManager(Config('zappio-photos', maxNrOfCacheObjects: 200));
+/// Photos des émissions et images des vidéos, à part : elles ne doivent pas
+/// chasser les logos.
+final _photos = CacheManager(Config('zappio-photos', maxNrOfCacheObjects: 500));
 
 /// Logo gardé sur le téléphone après le premier téléchargement, réduit à la
 /// taille affichée et éclairci s'il est trop sombre pour l'interface. Une

@@ -7,6 +7,9 @@ sealed class LibraryItem {
 
   String get name;
   Uri? get image;
+
+  /// Format de l'image imposé par la playlist, ou `null`.
+  bool? get isPoster;
 }
 
 class SingleVideo extends LibraryItem {
@@ -19,6 +22,9 @@ class SingleVideo extends LibraryItem {
 
   @override
   Uri? get image => video.logo;
+
+  @override
+  bool? get isPoster => video.isPoster;
 }
 
 /// Les épisodes d'une même série, du premier au dernier.
@@ -31,6 +37,10 @@ class Show extends LibraryItem {
 
   @override
   Uri? get image => episodes.map((e) => e.video.logo).nonNulls.firstOrNull;
+
+  @override
+  bool? get isPoster =>
+      episodes.map((e) => e.video.isPoster).nonNulls.firstOrNull;
 
   List<int> get seasons => {for (final e in episodes) e.season}.toList();
 

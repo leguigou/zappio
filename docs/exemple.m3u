@@ -18,6 +18,13 @@ https://ton-site.fr/videos/noel.mkv
 #EXTINF:3600 type="video" tvg-logo="https://ton-site.fr/images/concert.jpg" group-title="Concerts",Concert de juin
 https://ton-site.fr/videos/concert/index.m3u8
 
+# --- FORMAT DES IMAGES ---
+# Zappio reconnaît seul les affiches en hauteur et les images en paysage.
+# Pour imposer le format d'un rayon : format="affiche" ou format="paysage".
+
+#EXTINF:6600 format="affiche" tvg-logo="https://ton-site.fr/images/affiche.jpg" group-title="Cinéma",Un film avec son affiche
+https://ton-site.fr/videos/film.mp4
+
 # --- UNE SÉRIE ---
 # Même nom de série sur chaque ligne, puis S01E01, S01E02...
 

@@ -1,3 +1,6 @@
+import 'dart:math';
+import 'dart:ui';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
@@ -110,44 +113,58 @@ abstract class _Page extends StatelessWidget {
       Navigator.push(context, _route(page));
 
   /// Rangée de vignettes à faire défiler.
-  Widget rail(BuildContext context, List<LibraryItem> items) => _Rail(
-    children: [
-      for (final item in items.take(20))
-        VideoCard(
-          item: item,
-          catalog: catalog,
-          width: 168,
-          onTap: () => open(context, item),
-        ),
-    ],
-  );
-
-  Widget grid(BuildContext context, List<LibraryItem> items) => SliverPadding(
-    padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-    sliver: SliverLayoutBuilder(
-      builder: (context, constraints) {
-        const gap = 12.0;
-        final columns = (constraints.crossAxisExtent / 220).ceil().clamp(2, 8);
-        final width =
-            (constraints.crossAxisExtent - gap * (columns - 1)) / columns;
-        return SliverGrid.builder(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            mainAxisExtent: VideoCard.heightFor(context, width),
-            crossAxisSpacing: gap,
-            mainAxisSpacing: 14,
-          ),
-          itemCount: items.length,
-          itemBuilder: (context, index) => VideoCard(
-            item: items[index],
+  Widget rail(BuildContext context, List<LibraryItem> items) {
+    final poster = catalog.usesPosters(items);
+    return _Rail(
+      children: [
+        for (final item in items.take(20))
+          VideoCard(
+            item: item,
             catalog: catalog,
-            width: width,
-            onTap: () => open(context, items[index]),
+            width: poster ? 120 : 168,
+            poster: poster,
+            onTap: () => open(context, item),
           ),
-        );
-      },
-    ),
-  );
+      ],
+    );
+  }
+
+  Widget grid(BuildContext context, List<LibraryItem> items) {
+    final poster = catalog.usesPosters(items);
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) {
+          const gap = 12.0;
+          final columns = poster
+              ? (constraints.crossAxisExtent / 150).ceil().clamp(3, 12)
+              : (constraints.crossAxisExtent / 220).ceil().clamp(2, 8);
+          final width =
+              (constraints.crossAxisExtent - gap * (columns - 1)) / columns;
+          return SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisExtent: VideoCard.heightFor(
+                context,
+                width,
+                poster: poster,
+              ),
+              crossAxisSpacing: gap,
+              mainAxisSpacing: 14,
+            ),
+            itemCount: items.length,
+            itemBuilder: (context, index) => VideoCard(
+              item: items[index],
+              catalog: catalog,
+              width: width,
+              poster: poster,
+              onTap: () => open(context, items[index]),
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _Rail extends StatelessWidget {
@@ -472,24 +489,46 @@ class _Grid extends _Page {
 class _Banner extends StatelessWidget {
   const _Banner({
     required this.item,
+    required this.catalog,
     required this.isFavorite,
     required this.onFavorite,
   });
 
   final LibraryItem item;
+  final Catalog catalog;
   final bool isFavorite;
   final VoidCallback onFavorite;
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
+    final poster = catalog.isPoster(item);
+    // Sur un écran large, l'image ne doit pas repousser les boutons.
+    final height = poster
+        ? min(size.width * 1.1, size.height * 0.5)
+        : (size.width * 9 / 16 + 20).clamp(160.0, size.height * 0.45);
+    VideoImage image({bool fill = false}) => VideoImage(
+      url: item.image,
+      name: item.name,
+      catalog: catalog,
+      size: max(size.width, height),
+      fill: fill,
+    );
     return SizedBox(
-      // Sur un écran large, l'image ne doit pas repousser les boutons.
-      height: (size.width * 9 / 16 + 20).clamp(160, size.height * 0.45),
+      height: height,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          VideoImage(url: item.image, name: item.name, width: size.width),
+          if (poster)
+            // L'affiche, plus bas, sur un fond flou à ses couleurs.
+            ClipRect(
+              child: ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                child: Opacity(opacity: 0.55, child: image(fill: true)),
+              ),
+            )
+          else
+            image(),
           const Align(
             alignment: Alignment.bottomCenter,
             child: FractionallySizedBox(
@@ -506,6 +545,22 @@ class _Banner extends StatelessWidget {
               ),
             ),
           ),
+          if (poster)
+            SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 16),
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: image(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           SafeArea(
             bottom: false,
             child: Padding(
@@ -593,6 +648,7 @@ class _VideoPage extends _Page {
       children: [
         _Banner(
           item: SingleVideo(video),
+          catalog: catalog,
           isFavorite: catalog.isFavorite(video),
           onFavorite: () => catalog.toggleFavorite(video),
         ),
@@ -706,6 +762,7 @@ class _ShowPageState extends State<_ShowPage> {
           SliverToBoxAdapter(
             child: _Banner(
               item: show,
+              catalog: _catalog,
               isFavorite: _catalog.isFavorite(first),
               onFavorite: () => _catalog.toggleFavorite(first),
             ),

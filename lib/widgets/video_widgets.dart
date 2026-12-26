@@ -7,27 +7,41 @@ import '../services/video_library.dart';
 import '../theme.dart';
 import 'logo_image.dart';
 
-/// Image d'une vidéo, au format paysage. Une affiche en portrait ou un logo est
-/// montré en entier plutôt que coupé ; sans image, un fond de couleur tiré du titre la remplace.
+/// Image d'une vidéo. Si elle n'a pas le format de la place disponible, elle est
+/// montrée en entier plutôt que coupée ; sans image, un fond de couleur tiré du
+/// titre la remplace.
 class VideoImage extends StatefulWidget {
   const VideoImage({
     super.key,
     required this.url,
     required this.name,
-    required this.width,
+    required this.catalog,
+    required this.size,
+    this.fill = false,
   });
 
   final Uri? url;
   final String name;
 
-  /// Largeur affichée, pour ne pas charger une image trop grande.
-  final double width;
+  /// Retient le format de l'image.
+  final Catalog catalog;
+
+  /// Plus grand côté affiché, pour ne pas charger une image trop grande.
+  final double size;
+
+  /// Remplit toute la place, quitte à couper.
+  final bool fill;
 
   @override
   State<VideoImage> createState() => _VideoImageState();
 }
 
 class _VideoImageState extends State<VideoImage> {
+  /// Au-delà, une image est en paysage ; en deçà du second, c'est une affiche.
+  /// Entre les deux, plutôt un logo.
+  static const _landscape = 1.2;
+  static const _poster = 0.85;
+
   static const _grounds = [
     Color(0xFF24454F),
     Color(0xFF33295A),
@@ -53,18 +67,23 @@ class _VideoImageState extends State<VideoImage> {
   @override
   void didUpdateWidget(VideoImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url || oldWidget.width != widget.width) {
+    if (oldWidget.url != widget.url ||
+        _steps(oldWidget.size) != _steps(widget.size)) {
       _resolve();
     }
   }
+
+  /// Par paliers : la même image sert quand la vignette change de format.
+  static int _steps(double size) => (size / 100).ceil() * 100;
 
   void _resolve() {
     final stream = widget.url == null
         ? null
         : LogoImage(
             '${widget.url}',
-            maxSize: (widget.width * MediaQuery.devicePixelRatioOf(context))
-                .round(),
+            maxSize:
+                (_steps(widget.size) * MediaQuery.devicePixelRatioOf(context))
+                    .round(),
             photo: true,
           ).resolve(createLocalImageConfiguration(context));
     if (stream?.key != null && stream?.key == _stream?.key) return;
@@ -74,10 +93,15 @@ class _VideoImageState extends State<VideoImage> {
     _stream = stream?..addListener(_listener);
   }
 
-  void _onImage(ImageInfo image, bool _) => setState(() {
-    _image?.dispose();
-    _image = image;
-  });
+  void _onImage(ImageInfo image, bool _) {
+    widget.catalog.savePoster(widget.url!, _ratio(image) <= _poster);
+    setState(() {
+      _image?.dispose();
+      _image = image;
+    });
+  }
+
+  static double _ratio(ImageInfo info) => info.image.width / info.image.height;
 
   @override
   void dispose() {
@@ -88,7 +112,7 @@ class _VideoImageState extends State<VideoImage> {
 
   @override
   Widget build(BuildContext context) {
-    final image = _image?.image;
+    final image = _image;
     if (image == null) {
       final ground = widget.name.codeUnits.fold(0, (sum, unit) => sum + unit);
       return Container(
@@ -101,14 +125,21 @@ class _VideoImageState extends State<VideoImage> {
         ),
       );
     }
-    final isLandscape = image.width / image.height >= 1.2;
+    final ratio = _ratio(image);
     return ColoredBox(
       color: ZColors.surface,
-      child: RawImage(
-        image: image,
-        width: double.infinity,
-        height: double.infinity,
-        fit: isLandscape ? BoxFit.cover : BoxFit.contain,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final fits = box.maxWidth > box.maxHeight
+              ? ratio >= _landscape
+              : ratio <= _poster;
+          return RawImage(
+            image: image.image,
+            width: double.infinity,
+            height: double.infinity,
+            fit: widget.fill || fits ? BoxFit.cover : BoxFit.contain,
+          );
+        },
       ),
     );
   }
@@ -138,6 +169,7 @@ class VideoCard extends StatelessWidget {
     required this.catalog,
     required this.width,
     required this.onTap,
+    this.poster = false,
     this.resume = false,
   });
 
@@ -145,6 +177,9 @@ class VideoCard extends StatelessWidget {
   final Catalog catalog;
   final double width;
   final VoidCallback onTap;
+
+  /// Au format d'une affiche, en hauteur, plutôt qu'en paysage.
+  final bool poster;
 
   /// Carte de reprise : bouton de lecture et temps restant.
   final bool resume;
@@ -160,10 +195,16 @@ class VideoCard extends StatelessWidget {
     color: ZColors.muted,
   );
 
+  static double _ratioOf(bool poster) => poster ? 2 / 3 : 16 / 9;
+
   /// Hauteur d'une carte dont le titre tient sur deux lignes.
-  static double heightFor(BuildContext context, double width) {
+  static double heightFor(
+    BuildContext context,
+    double width, {
+    required bool poster,
+  }) {
     final text = MediaQuery.textScalerOf(context);
-    return width * 9 / 16 +
+    return width / _ratioOf(poster) +
         8 +
         text.scale(_title.fontSize!) * _title.height! * 2 +
         text.scale(_detail.fontSize!) * _detail.height! +
@@ -201,14 +242,15 @@ class VideoCard extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(14),
                 child: AspectRatio(
-                  aspectRatio: 16 / 9,
+                  aspectRatio: _ratioOf(poster),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
                       VideoImage(
                         url: item.image,
                         name: item.name,
-                        width: width,
+                        catalog: catalog,
+                        size: poster ? width / _ratioOf(true) : width,
                       ),
                       if (resume)
                         const Positioned(
@@ -321,7 +363,12 @@ class VideoRow extends StatelessWidget {
                   child: SizedBox(
                     width: 112,
                     height: 63,
-                    child: VideoImage(url: video.logo, name: title, width: 112),
+                    child: VideoImage(
+                      url: video.logo,
+                      name: title,
+                      catalog: catalog,
+                      size: 112,
+                    ),
                   ),
                 ),
               ),

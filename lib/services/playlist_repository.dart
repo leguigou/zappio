@@ -126,6 +126,7 @@ class PlaylistRepository {
   static const _positionsKey = 'positions';
   static const _durationsKey = 'durations';
   static const _watchedKey = 'watched';
+  static const _postersKey = 'posters';
   static const _maxPositions = 200;
   static const _maxVideos = 2000;
   static const _timeout = Duration(seconds: 60);
@@ -224,6 +225,17 @@ class PlaylistRepository {
       keys.removeRange(0, keys.length - _maxVideos);
     }
     return preferences.setStringList(_watchedKey, keys);
+  }
+
+  /// Images déjà vues : `true` pour une affiche en hauteur.
+  Map<String, bool> get posters =>
+      (jsonDecode(preferences.getString(_postersKey) ?? '{}') as Map).cast();
+
+  Future<void> savePosters(Map<String, bool> posters) {
+    while (posters.length > _maxVideos) {
+      posters.remove(posters.keys.first);
+    }
+    return preferences.setString(_postersKey, jsonEncode(posters));
   }
 
   Map<String, Duration> _readTimes(String key) => {
