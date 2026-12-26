@@ -45,6 +45,21 @@ const _xmltv = '''
 </tv>
 ''';
 
+/// Le guide complet : alphabétique, avec des chaînes aux noms voisins.
+String _full(String concert) =>
+    '''
+<tv>
+  <channel id="Arte.be"><display-name>Arte</display-name></channel>
+  <channel id="Arte.fr"><display-name>Arte</display-name></channel>
+  <channel id="Autre.fr"><display-name>Autre</display-name></channel>
+  <channel id="France3.fr"><display-name>France 3</display-name></channel>
+  <channel id="M64K.fr"><display-name>M6 4K</display-name></channel>
+  <channel id="M6.fr"><display-name>M6</display-name></channel>
+  <channel id="Mezzo.fr"><display-name>Mezzo</display-name></channel>
+  ${[('Arte.be', 'Belge'), ('Arte.fr', concert), ('Autre.fr', 'Autre émission'), ('France3.fr', 'Journal'), ('M6.fr', 'Magazine'), ('Mezzo.fr', 'Opéra')].map((p) => '<programme start="20261224190000 +0000" stop="20261225210000 +0000" channel="${p.$1}"><title>${p.$2}</title></programme>').join('\n')}
+</tv>
+''';
+
 Channel _channel(String name, [String id = '']) => Channel(
   name: name,
   tvgId: id,
@@ -80,14 +95,18 @@ void main() {
     late DateTime now;
     late Guide guide;
     var downloads = 0;
+    var wifi = false;
+    final urls = <Uri>[];
 
     Future<Guide> newGuide() async => Guide(
       path: '${directory.path}/guide.db',
       preferences: await SharedPreferences.getInstance(),
-      client: MockClient((_) async {
+      client: MockClient((request) async {
         downloads++;
+        urls.add(request.url);
         return answer();
       }),
+      device: () async => (wifi: wifi, network: '', freeBytes: 0),
       now: () => now,
     );
 
@@ -95,6 +114,8 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       directory = Directory.systemTemp.createTempSync('zappio');
       downloads = 0;
+      wifi = false;
+      urls.clear();
       now = DateTime.utc(2026, 12, 24, 19, 30);
       answer = () => http.Response.bytes(gzip.encode(utf8.encode(_xmltv)), 200);
       guide = await newGuide();
@@ -161,6 +182,7 @@ void main() {
       guide = await newGuide();
       guide.start();
       expect(guide.current(_channel('Arte'))?.title, 'Concert');
+      await pumpEventQueue();
       expect(downloads, 1);
 
       guide.dispose();
@@ -184,6 +206,92 @@ void main() {
       }
       expect(guide.current(_channel('Arte'))?.title, 'Concert');
     });
+
+    group('en Wi-Fi', () {
+      final channels = [
+        for (final name in ['Mezzo', 'M6', 'Arte', 'France 3']) _channel(name),
+      ];
+      List<String?> titles() => [
+        for (final c in channels) guide.current(c)?.title,
+      ];
+
+      setUp(() {
+        wifi = true;
+        answer = () => http.Response.bytes(utf8.encode(_full('Concert')), 200);
+        guide.follow(channels);
+      });
+
+      test('prend le guide complet, la TNT en premier', () async {
+        guide.start();
+        await guide.refresh();
+        expect(urls, [Guide.fullSource]);
+        expect(guide.isFull, isTrue);
+        expect(titles(), ['Opéra', 'Magazine', 'Concert', 'Journal']);
+        expect(guide.covered(channels).map((c) => c.name), [
+          'France 3',
+          'M6',
+          'Arte',
+          'Mezzo',
+        ]);
+        // Ni les chaînes absentes de la liste, ni un nouveau téléchargement.
+        expect(guide.current(_channel('Autre')), isNull);
+        expect(downloads, 1);
+      });
+
+      test('une chaîne ajoutée complète le guide', () async {
+        guide.start();
+        await guide.refresh();
+        now = now.add(const Duration(hours: 1));
+        guide
+          ..stop()
+          ..follow([...channels, _channel('Autre')])
+          ..start();
+        await guide.refresh();
+        expect(downloads, 2);
+        expect(guide.current(_channel('Autre'))?.title, 'Autre émission');
+      });
+
+      test(
+        'sans Wi-Fi ensuite, la TNT se met à jour sans rien perdre',
+        () async {
+          guide.start();
+          await guide.refresh();
+          wifi = false;
+          answer = () => http.Response.bytes(utf8.encode(_xmltv), 200);
+          await guide.refresh();
+          expect(urls.last, Guide.source);
+          expect(titles(), ['Opéra', 'Magazine', 'Concert', 'Journal & météo']);
+          expect(guide.upcoming(channels.last), hasLength(2));
+        },
+      );
+
+      test('en panne, laisse la place à celui de la TNT', () async {
+        answer = () => urls.last == Guide.fullSource
+            ? http.Response('', 404)
+            : http.Response.bytes(utf8.encode(_xmltv), 200);
+        guide.start();
+        await guide.refresh();
+        expect(urls, [Guide.fullSource, Guide.source]);
+        expect(guide.isFull, isFalse);
+        expect(guide.current(_channel('Arte'))?.title, 'Concert');
+        await guide.refresh();
+        expect(urls.last, Guide.source);
+        expect(urls, hasLength(3));
+      });
+    });
+  });
+
+  test('un caractère coupé entre deux morceaux est bien lu', () {
+    final directory = Directory.systemTemp.createTempSync('zappio');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final store = GuideStore('${directory.path}/guide.db');
+    addTearDown(store.close);
+    final long = 'é&amp;' * 20000;
+    for (final shift in ['', ' ', '  ', '   ']) {
+      store.replaceWith(utf8.encode(_full('$shift$long')));
+      final now = DateTime.utc(2026, 12, 24, 20);
+      expect(store.airing(now)['Arte.fr']!.title, 'é&' * 20000);
+    }
   });
 
   test('une base illisible est refaite', () {
@@ -193,6 +301,6 @@ void main() {
     File(path).writeAsStringSync('ceci n’est pas une base' * 100);
     final store = GuideStore(path);
     addTearDown(store.close);
-    expect(store.replaceWith(_xmltv), 4);
+    expect(store.replaceWith(utf8.encode(_xmltv)), 4);
   });
 }

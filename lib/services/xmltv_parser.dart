@@ -1,13 +1,19 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
 import 'package:xml/xml_events.dart';
 
 import '../models/programme.dart';
 
-/// Lit un guide au format XMLTV, sans le charger entier en arbre : un guide
-/// complet pèse plusieurs dizaines de mégaoctets.
+/// Lit un guide au format XMLTV, compressé (gzip) ou non.
+///
+/// La lecture se fait par morceaux : décompressé, un guide complet pèse près de
+/// cent mégaoctets, trop pour la mémoire d'un téléphone.
 ///
 /// Les émissions sans titre ou sans horaire valable sont ignorées.
 void parseXmltv(
-  String content, {
+  List<int> bytes, {
   required void Function(String id, String name) onChannel,
   required void Function(String channelId, Programme programme) onProgramme,
 }) {
@@ -21,7 +27,7 @@ void parseXmltv(
   final fields = <String, String>{};
   final text = StringBuffer();
 
-  for (final event in parseEvents(content)) {
+  void read(XmlEvent event) {
     switch (event) {
       case XmlStartElementEvent(:final name, :final isSelfClosing):
         switch (name) {
@@ -72,15 +78,17 @@ void parseXmltv(
           if (displayName != null) onChannel(channelId, displayName);
         } else if (name == 'programme') {
           final title = fields['title'];
-          if (title == null || start == null || stop == null) continue;
-          if (!stop.isAfter(start)) continue;
+          final from = start;
+          final to = stop;
+          if (title == null || from == null || to == null) return;
+          if (!to.isAfter(from)) return;
           final (season, episode) = parseEpisode(fields['episode-num']);
           onProgramme(
             channelId,
             Programme(
               title: title,
-              start: start,
-              stop: stop,
+              start: from,
+              stop: to,
               subtitle: fields['sub-title'],
               description: fields['desc'],
               category: fields['category'],
@@ -93,6 +101,58 @@ void parseXmltv(
         }
     }
   }
+
+  final characters = utf8.decoder.startChunkedConversion(
+    _TagSink(XmlEventDecoder().startChunkedConversion(_EventSink(read))),
+  );
+  final compressed = bytes.length > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
+  final input = compressed
+      ? gzip.decoder.startChunkedConversion(characters)
+      : characters;
+  for (var i = 0; i < bytes.length; i += _chunk) {
+    input.add(bytes.sublist(i, min(i + _chunk, bytes.length)));
+  }
+  input.close();
+}
+
+const _chunk = 32 * 1024;
+
+/// Ne transmet le texte que jusqu'à la fin d'une balise : l'analyseur ne
+/// reconnaît pas un « &amp; » coupé entre deux morceaux.
+class _TagSink implements Sink<String> {
+  _TagSink(this.output);
+
+  final Sink<String> output;
+  final _rest = StringBuffer();
+
+  @override
+  void add(String text) {
+    final end = text.lastIndexOf('>') + 1;
+    if (end > 0) {
+      _rest.write(text.substring(0, end));
+      output.add('$_rest');
+      _rest.clear();
+    }
+    _rest.write(text.substring(end));
+  }
+
+  @override
+  void close() {
+    if (_rest.isNotEmpty) output.add('$_rest');
+    output.close();
+  }
+}
+
+class _EventSink implements Sink<List<XmlEvent>> {
+  _EventSink(this.onEvent);
+
+  final void Function(XmlEvent event) onEvent;
+
+  @override
+  void add(List<XmlEvent> events) => events.forEach(onEvent);
+
+  @override
+  void close() {}
 }
 
 /// Saison et épisode au format « xmltv_ns », numérotés à partir de zéro :

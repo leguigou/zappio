@@ -7,7 +7,17 @@ import 'hls.dart';
 
 const _timeout = Duration(seconds: 10);
 const _maxPlaylist = 4 * 1024 * 1024;
-const _videos = {'mp4', 'm4v', 'mkv', 'avi', 'mov', 'webm', 'wmv', 'mpg'};
+const _videos = {
+  'mp4',
+  'm4v',
+  'mkv',
+  'avi',
+  'mov',
+  'webm',
+  'wmv',
+  'mpg',
+  'vid',
+};
 const _sounds = {'mp3', 'm4a'};
 
 String _extension(Uri url) => url.path.split('.').last.toLowerCase();

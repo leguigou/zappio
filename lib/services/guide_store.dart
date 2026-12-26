@@ -10,7 +10,7 @@ import 'xmltv_parser.dart';
 class GuideStore {
   GuideStore(this.path) : _db = _open(path);
 
-  static const _version = 2;
+  static const _version = 3;
 
   final String path;
   final Database _db;
@@ -47,7 +47,8 @@ class GuideStore {
           CREATE TABLE channel (
             position INTEGER PRIMARY KEY,
             id TEXT NOT NULL UNIQUE,
-            name TEXT NOT NULL
+            name TEXT NOT NULL,
+            kept INTEGER NOT NULL
           );
           CREATE TABLE programme (
             channel TEXT NOT NULL,
@@ -74,24 +75,56 @@ class GuideStore {
     }
   }
 
-  /// Remplace tout le guide, et renvoie le nombre d'émissions. En cas
+  /// Remplace tout le guide, et renvoie le nombre d'émissions lues. En cas
   /// d'erreur, ou si [xmltv] n'en contient aucune, l'ancien guide est gardé.
-  int replaceWith(String xmltv) {
+  ///
+  /// Seules les émissions des chaînes acceptées par [keep] sont enregistrées.
+  int replaceWith(
+    List<int> xmltv, {
+    bool Function(String id, String name)? keep,
+  }) => _write(
+    xmltv,
+    before: 'DELETE FROM channel; DELETE FROM programme;',
+    keep: keep,
+  );
+
+  /// Comme [replaceWith], sans toucher aux chaînes absentes de [xmltv], sauf
+  /// à leurs émissions finies avant [since].
+  int mergeWith(List<int> xmltv, {required DateTime since}) => _write(
+    xmltv,
+    before: 'DELETE FROM programme WHERE stop < ${_seconds(since)};',
+  );
+
+  int _write(
+    List<int> xmltv, {
+    required String before,
+    bool Function(String id, String name)? keep,
+  }) {
     var count = 0;
-    _db.execute('BEGIN IMMEDIATE; DELETE FROM channel; DELETE FROM programme;');
+    final kept = <String>{};
+    _db.execute('BEGIN IMMEDIATE; $before');
     try {
       final channel = _db.prepare(
-        'INSERT OR IGNORE INTO channel (id, name) VALUES (?, ?)',
+        'INSERT INTO channel (id, name, kept) VALUES (?1, ?2, ?3) '
+        'ON CONFLICT (id) DO UPDATE SET name = ?2, kept = ?3',
       );
+      final outdated = _db.prepare('DELETE FROM programme WHERE channel = ?');
       final programme = _db.prepare(
         'INSERT OR REPLACE INTO programme '
         'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
       parseXmltv(
         xmltv,
-        onChannel: (id, name) => channel.execute([id, name]),
+        onChannel: (id, name) {
+          final wanted = keep?.call(id, name) ?? true;
+          channel.execute([id, name, wanted ? 1 : 0]);
+          if (!wanted) return;
+          kept.add(id);
+          outdated.execute([id]);
+        },
         onProgramme: (id, p) {
           count++;
+          if (!kept.contains(id)) return;
           programme.execute([
             id,
             _seconds(p.start),
@@ -108,6 +141,7 @@ class GuideStore {
         },
       );
       channel.close();
+      outdated.close();
       programme.close();
       _db.execute(count == 0 ? 'ROLLBACK' : 'COMMIT');
       return count;
@@ -117,10 +151,17 @@ class GuideStore {
     }
   }
 
-  /// Nom de chaque chaîne par identifiant, dans l'ordre du guide.
-  Map<String, String> channels() => {
+  /// Nom de chaque chaîne qui a un programme, dans l'ordre du guide.
+  Map<String, String> channels() => _names(
+    'WHERE EXISTS (SELECT 1 FROM programme WHERE programme.channel = channel.id)',
+  );
+
+  /// Nom des chaînes dont le programme n'a pas été enregistré.
+  Map<String, String> skipped() => _names('WHERE kept = 0');
+
+  Map<String, String> _names(String where) => {
     for (final row in _db.select(
-      'SELECT id, name FROM channel ORDER BY position',
+      'SELECT id, name FROM channel $where ORDER BY position',
     ))
       row['id'] as String: row['name'] as String,
   };

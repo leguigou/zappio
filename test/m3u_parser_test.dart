@@ -5,6 +5,13 @@ import 'package:zappio/services/m3u_parser.dart';
 import 'package:zappio/services/playlist_repository.dart';
 
 void main() {
+  test('un fichier .vid est une vidéo', () {
+    final [film] = parseM3u(
+      '#EXTM3U\n#EXTINF:-1,Film\nhttps://a.invalid/f.vid',
+    );
+    expect(film.isVideo, isTrue);
+  });
+
   test('lit le nom, l’identifiant, le logo, les catégories et l’URL', () {
     final channel = parseM3u('''
 #EXTM3U

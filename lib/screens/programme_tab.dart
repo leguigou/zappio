@@ -189,11 +189,11 @@ class _ProgrammeTabState extends State<ProgrammeTab> {
 
   Widget _buildEmpty(Guide guide) => EmptyState(
     icon: Icons.calendar_month_outlined,
-    message: guide.end == null
+    message: guide.updatedAt == null
         ? 'Le programme TV n’est pas encore téléchargé.'
         : 'Aucune de vos chaînes n’est dans le guide TV, qui couvre les '
-              'chaînes françaises de la TNT.',
-    action: guide.end != null
+              'chaînes françaises.',
+    action: guide.updatedAt != null
         ? null
         : FilledButton(
             onPressed: () => runLoading(

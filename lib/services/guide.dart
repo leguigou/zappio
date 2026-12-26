@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -9,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/channel.dart';
 import '../models/programme.dart';
+import 'device.dart';
 import 'guide_store.dart';
 import 'labels.dart';
 import 'playlist_repository.dart';
@@ -20,20 +20,33 @@ class Guide extends ChangeNotifier {
     required this.path,
     required this.preferences,
     http.Client? client,
+    this.device = readDevice,
     this.now = DateTime.now,
   }) : _client = client ?? http.Client();
 
   static const sourceName = 'XML TV Fr';
+
+  /// Près de 400 chaînes, mais 12 Mo : en Wi-Fi seulement.
+  static final fullSource = Uri.parse(
+    'https://xmltvfr.fr/xmltv/xmltv_fr.xml.gz',
+  );
+
+  /// Les 30 chaînes de la TNT, 1 Mo.
   static final source = Uri.parse('https://xmltvfr.fr/xmltv/xmltv_tnt.xml.gz');
 
-  /// Le guide en ligne change une fois par jour et couvre plus d'une semaine.
+  /// Le guide en ligne change une fois par jour et couvre plusieurs jours.
   static const _maxAge = Duration(hours: 20);
   static const _retryDelay = Duration(minutes: 15);
   static const _updatedKey = 'guide.updated';
+  static const _fullKey = 'guide.full';
+
+  /// Après un échec, le guide complet laisse la place à celui de la TNT.
+  static const _fullRetryDelay = Duration(hours: 6);
 
   /// Emplacement de la base de données.
   final String path;
   final SharedPreferences preferences;
+  final Future<DeviceState?> Function() device;
   final DateTime Function() now;
   final http.Client _client;
 
@@ -41,20 +54,47 @@ class Guide extends ChangeNotifier {
   Timer? _timer;
   Future<void>? _refreshing;
   DateTime? _lastAttempt;
+  DateTime? _fullFailure;
   Map<String, Programme> _airing = const {};
   DateTime? _end;
 
-  /// Identifiants du guide, dans l'ordre des numéros de chaîne.
+  /// Les chaînes de l'utilisateur, seules gardées du guide complet.
+  List<Channel> _channels = const [];
+  late _Wanted _wanted = _Wanted.of(_channels);
+
+  /// Chaînes du guide complet dont le programme n'a pas été gardé.
+  Map<String, String> _skipped = const {};
+
+  /// Une chaîne ajoutée depuis a son programme dans le guide complet.
+  var _incomplete = false;
+
+  /// Identifiants du guide, la TNT d'abord, dans l'ordre de ses numéros.
   List<String> _ids = const [];
-  Map<String, String> _idByName = const {};
+  Map<String, String> _idByName = {};
   Map<String, String> _idByLowerId = const {};
   final _idByChannel = <String, String?>{};
   (List<Channel>, List<Channel>)? _covered;
 
-  DateTime? get updatedAt {
-    final value = preferences.getInt(_updatedKey);
+  DateTime? get updatedAt => _date(_updatedKey);
+
+  /// Vrai si le guide va plus loin que la TNT.
+  bool get isFull => _date(_fullKey) != null;
+
+  DateTime? _date(String key) {
+    final value = preferences.getInt(key);
     return value == null ? null : DateTime.fromMillisecondsSinceEpoch(value);
   }
+
+  /// Indique les chaînes de l'utilisateur, dont il faut le programme.
+  void follow(List<Channel> channels) {
+    if (identical(channels, _channels)) return;
+    _channels = channels;
+    _wanted = _Wanted.of(channels);
+    _checkComplete();
+  }
+
+  void _checkComplete() =>
+      _incomplete = _skipped.entries.any((e) => _wanted.has(e.key, e.value));
 
   /// Ouvre le guide enregistré, puis le tient à jour.
   void start() {
@@ -84,30 +124,61 @@ class Guide extends ChangeNotifier {
     final time = now();
     _airing = store.airing(time);
     notifyListeners();
-    bool older(DateTime? date, Duration age) =>
-        date == null || time.difference(date).abs() > age;
-    if ((_ids.isEmpty || older(updatedAt, _maxAge)) &&
-        older(_lastAttempt, _retryDelay)) {
+    if ((_isOld || _isFullOld) && _isOlder(_lastAttempt, _retryDelay)) {
       // Sans réseau, on garde l'ancien guide et on réessaiera plus tard.
-      refresh().ignore();
+      _start(onlyIfOld: true).ignore();
     }
   }
 
-  /// Télécharge le guide. Lève une [PlaylistException] en cas d'échec.
-  Future<void> refresh() =>
-      _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+  bool _isOlder(DateTime? date, Duration age) =>
+      date == null || now().difference(date).abs() > age;
 
-  Future<void> _refresh() async {
+  bool get _isEmpty => _ids.isEmpty && _skipped.isEmpty;
+
+  bool get _isOld => _isEmpty || _isOlder(updatedAt, _maxAge);
+
+  bool get _isFullOld =>
+      _isEmpty || _incomplete || _isOlder(_date(_fullKey), _maxAge);
+
+  /// Télécharge le guide, complet en Wi-Fi et réduit à la TNT sinon. Lève une
+  /// [PlaylistException] en cas d'échec.
+  Future<void> refresh() => _start(onlyIfOld: false);
+
+  Future<void> _start({required bool onlyIfOld}) =>
+      _refreshing ??= _refresh(onlyIfOld: onlyIfOld)
+          .whenComplete(() => _refreshing = null);
+
+  Future<void> _refresh({required bool onlyIfOld}) async {
     _lastAttempt = now();
+    final wifi = (await device())?.wifi ?? false;
+    if (wifi &&
+        (!onlyIfOld || _isFullOld) &&
+        _isOlder(_fullFailure, _fullRetryDelay)) {
+      try {
+        await _download(full: true);
+        return;
+      } on PlaylistException {
+        _fullFailure = now();
+      }
+    }
+    if (!onlyIfOld || _isOld) await _download(full: false);
+  }
+
+  Future<void> _download({required bool full}) async {
     final int count;
     try {
       final response = await _client
-          .get(source)
-          .timeout(const Duration(seconds: 60));
+          .get(full ? fullSource : source)
+          .timeout(Duration(minutes: full ? 5 : 1));
       if (response.statusCode != 200) {
         throw HttpException('code ${response.statusCode}');
       }
-      count = await _import(path, response.bodyBytes);
+      count = await _import(
+        path,
+        response.bodyBytes,
+        full ? _wanted : null,
+        now().subtract(const Duration(days: 1)),
+      );
     } catch (e) {
       debugPrint('Guide TV : $e');
       throw const PlaylistException(
@@ -117,19 +188,28 @@ class Guide extends ChangeNotifier {
     if (count == 0) {
       throw const PlaylistException('Le guide TV reçu est vide.');
     }
-    await preferences.setInt(_updatedKey, now().millisecondsSinceEpoch);
+    final date = now().millisecondsSinceEpoch;
+    await preferences.setInt(_updatedKey, date);
+    if (full) await preferences.setInt(_fullKey, date);
     if (_store == null) return;
     _readChannels();
     _tick();
   }
 
   /// Hors du fil d'affichage, avec sa propre connexion à la base.
-  static Future<int> _import(String path, List<int> bytes) => Isolate.run(() {
-    final compressed = bytes.length > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
-    final xmltv = utf8.decode(compressed ? gzip.decode(bytes) : bytes);
+  ///
+  /// Sans [wanted], c'est le guide de la TNT : il s'ajoute à l'ancien.
+  static Future<int> _import(
+    String path,
+    List<int> bytes,
+    _Wanted? wanted,
+    DateTime since,
+  ) => Isolate.run(() {
     final store = GuideStore(path);
     try {
-      return store.replaceWith(xmltv);
+      return wanted == null
+          ? store.mergeWith(bytes, since: since)
+          : store.replaceWith(bytes, keep: wanted.has);
     } finally {
       store.close();
     }
@@ -138,11 +218,18 @@ class Guide extends ChangeNotifier {
   void _readChannels() {
     final channels = _store!.channels();
     _end = _store!.end();
-    _ids = channels.keys.toList();
-    _idByName = {
-      for (final MapEntry(:key, :value) in channels.entries)
-        _matchable(value): key,
-    };
+    _ids = {..._tnt.where(channels.containsKey), ...channels.keys}.toList();
+    // Le guide a aussi « Arte » en Belgique et « M6 4K » : la TNT d'abord,
+    // puis les autres chaînes françaises.
+    _idByName = {};
+    for (final id in [
+      ..._ids.where((id) => id.endsWith('.fr')),
+      ..._ids.where((id) => !id.endsWith('.fr')),
+    ]) {
+      _idByName.putIfAbsent(_matchable(channels[id]!), () => id);
+    }
+    _skipped = _store!.skipped();
+    _checkComplete();
     _idByLowerId = {for (final id in _ids) id.toLowerCase(): id};
     _idByChannel.clear();
     _covered = null;
@@ -187,14 +274,19 @@ class Guide extends ChangeNotifier {
   /// l'autre, et « France 3 Lorraine » a celui de France 3 sans en avoir le
   /// programme.
   String? _match(Channel channel) {
-    final country = channel.country;
-    if (_ids.isEmpty || (country != null && country != 'fr')) return null;
+    if (_ids.isEmpty || !_isFrench(channel)) return null;
     return _idByName[_matchable(channel.name)] ??
-        // Un « @ » annonce une région ou une langue : le nom doit suffire.
-        (channel.tvgId.contains('@')
-            ? null
-            : _idByLowerId[channel.tvgId.toLowerCase()]);
+        _idByLowerId[_plainId(channel)];
   }
+
+  static bool _isFrench(Channel channel) =>
+      channel.country == null || channel.country == 'fr';
+
+  /// Un « @ » annonce une région ou une langue : le nom doit alors suffire.
+  static String? _plainId(Channel channel) =>
+      channel.tvgId.isEmpty || channel.tvgId.contains('@')
+      ? null
+      : channel.tvgId.toLowerCase();
 
   static final _countryPrefix = RegExp(r'^\s*(fr|france)\s*[:|]\s*');
   static final _bracketed = RegExp(r'\s*[(\[].*?[)\]]');
@@ -207,6 +299,57 @@ class Guide extends ChangeNotifier {
           .replaceAll(_bracketed, '')
           .replaceAll(_separators, '');
 }
+
+/// Ce qui permet de reconnaître les chaînes de l'utilisateur dans un guide.
+class _Wanted {
+  _Wanted.of(List<Channel> channels) {
+    for (final channel in channels.where(Guide._isFrench)) {
+      _names.add(Guide._matchable(channel.name));
+      if (Guide._plainId(channel) case final id?) _ids.add(id);
+    }
+  }
+
+  final _names = <String>{};
+  final _ids = <String>{};
+
+  bool has(String id, String name) =>
+      _ids.contains(id.toLowerCase()) ||
+      _names.contains(Guide._matchable(name));
+}
+
+/// Les chaînes de la TNT dans l'ordre : le guide complet est alphabétique.
+const _tnt = [
+  'TF1.fr',
+  'France2.fr',
+  'France3.fr',
+  'CanalPlus.fr',
+  'France5.fr',
+  'M6.fr',
+  'Arte.fr',
+  'W9.fr',
+  'TMC.fr',
+  'NT1.fr',
+  'LaChaineParlementaire.fr',
+  'France4.fr',
+  'BFMTV.fr',
+  'CNews.fr',
+  'CStar.fr',
+  'Gulli.fr',
+  'T18.fr',
+  'NOVO19.fr',
+  'TF1SeriesFilms.fr',
+  'LEquipe21.fr',
+  '6ter.fr',
+  'Numero23.fr',
+  'RMCDecouverte.fr',
+  'Cherie25.fr',
+  'LCI.fr',
+  'FranceInfo.fr',
+  'ParisPremiere.fr',
+  'CanalPlusSport.fr',
+  'CanalPlusCinema.fr',
+  'PlanetePlus.fr',
+];
 
 /// Donne accès au guide, et redessine quand l'émission en cours change.
 class GuideScope extends InheritedNotifier<Guide> {

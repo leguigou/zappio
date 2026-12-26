@@ -108,7 +108,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       icon: Icons.calendar_month_outlined,
                       title: 'Guide TV',
                       subtitle:
-                          '${Guide.sourceName} · ${guideStatus(guide.updatedAt)}',
+                          '${Guide.sourceName} · ${guideStatus(guide.updatedAt)}'
+                          '${guide.isFull || guide.updatedAt == null ? '' : '\nTNT seulement, les autres chaînes arrivent en Wi-Fi'}',
                       trailing: _RoundButton(
                         tooltip: 'Actualiser le guide TV',
                         icon: Icons.refresh,

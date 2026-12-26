@@ -75,6 +75,6 @@ il faut désinstaller l'ancien avant d'installer le nouveau.
 - En qualité automatique, une image figée 8 secondes, ou 3 coupures en une
   minute, fait baisser d'un cran. Une chaîne qui n'a qu'un flux d'une seule
   qualité ne peut pas baisser.
-- Le guide TV (30 chaînes de la TNT) vient de [XML TV Fr](https://xmltvfr.fr/),
-  une fois par jour. Ses conditions d'utilisation restent à vérifier avant une
-  large diffusion.
+- Le guide TV vient de [XML TV Fr](https://xmltvfr.fr/), une fois par jour :
+  près de 400 chaînes en Wi-Fi (12 Mo), les 30 de la TNT sinon. Ses
+  conditions d'utilisation restent à vérifier avant une large diffusion.

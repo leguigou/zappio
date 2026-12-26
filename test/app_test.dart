@@ -259,20 +259,22 @@ void main() {
   testWidgets('guide TV : accueil, page de lecture et suite', (tester) async {
     final store = GuideStore(guide.path)
       ..replaceWith(
-        '''
+        utf8.encode(
+          '''
 <tv><channel id="Info"><display-name>Info TV</display-name></channel>
 <programme start="20261224200000" stop="20261224210000" channel="Info"><title>Le journal</title><desc>Les titres du soir</desc></programme>
 <programme start="20261224210000" stop="20261224220000" channel="Info"><title>Le débat</title></programme></tv>
 '''
-            .replaceAllMapped(RegExp(r'"(\d{8})(\d\d)0000"'), (m) {
-              // Heure locale de la machine de test, quelle qu'elle soit.
-              final utc = DateTime(2026, 12, 24, int.parse(m[2]!)).toUtc();
-              final text = utc.toIso8601String().replaceAll(
-                RegExp('[^0-9]'),
-                '',
-              );
-              return '"${text.substring(0, 14)}"';
-            }),
+              .replaceAllMapped(RegExp(r'"(\d{8})(\d\d)0000"'), (m) {
+                // Heure locale de la machine de test, quelle qu'elle soit.
+                final utc = DateTime(2026, 12, 24, int.parse(m[2]!)).toUtc();
+                final text = utc.toIso8601String().replaceAll(
+                  RegExp('[^0-9]'),
+                  '',
+                );
+                return '"${text.substring(0, 14)}"';
+              }),
+        ),
       );
     store.close();
     await start(tester);
@@ -298,13 +300,15 @@ void main() {
     }
 
     GuideStore(guide.path)
-      ..replaceWith('''
+      ..replaceWith(
+        utf8.encode('''
 <tv><channel id="Info"><display-name>Info TV</display-name></channel>
 <programme start="${date(24, 20)}" stop="${date(24, 21)}" channel="Info"><title>Le journal</title><desc>Les titres du soir</desc></programme>
 <programme start="${date(24, 21)}" stop="${date(24, 23)}" channel="Info"><title>Le débat</title></programme>
 <programme start="${date(25, 20)}" stop="${date(25, 22)}" channel="Info"><title>Le film de Noël</title><episode-num system="xmltv_ns">0.1.</episode-num><rating><value>-10</value></rating></programme>
 <programme start="${date(26, 7)}" stop="${date(26, 9)}" channel="Info"><title>Dessins animés</title></programme></tv>
-''')
+'''),
+      )
       ..close();
     await start(tester);
     await tap(tester, find.text('Guide'));

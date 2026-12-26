@@ -124,8 +124,9 @@ class _ShellState extends State<Shell> {
   /// Inutile de télécharger le guide avant d'avoir des chaînes.
   void _startGuide() {
     if (_catalog.playlist == null) return;
-    _catalog.removeListener(_startGuide);
-    widget.guide.start();
+    widget.guide
+      ..follow(_catalog.channels)
+      ..start();
   }
 
   @override
