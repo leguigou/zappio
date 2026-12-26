@@ -89,6 +89,7 @@ class _Entry {
     logo = _nonEmpty(attributes['tvg-logo']);
     group = _nonEmpty(attributes['group-title']);
     type = _nonEmpty(attributes['type'] ?? attributes['tvg-type']);
+    format = _nonEmpty(attributes['format']);
     seconds = double.tryParse(_length.firstMatch(line)?.group(1) ?? '');
     userAgent = _nonEmpty(attributes['http-user-agent']);
     referrer = _nonEmpty(attributes['http-referrer']);
@@ -111,6 +112,9 @@ class _Entry {
 
   /// « video » ou « live », quand l'adresse ne suffit pas à le dire.
   late final String? type;
+
+  /// « affiche » ou « paysage », pour l'image d'une vidéo.
+  late final String? format;
   late final double? seconds;
   String title = '';
   String? group;
@@ -151,6 +155,11 @@ class _Entry {
     };
     return Channel(
       isVideo: isVideo,
+      isPoster: switch (format?.toLowerCase()) {
+        'affiche' || 'portrait' || 'poster' => true,
+        'paysage' || 'landscape' => false,
+        _ => null,
+      },
       duration: isVideo && (seconds ?? 0) > 0
           ? Duration(seconds: seconds!.round())
           : null,

@@ -50,6 +50,7 @@ class Channel {
     this.origins = const {},
     this.isVideo = false,
     this.duration,
+    this.isPoster,
   });
 
   final String name;
@@ -73,6 +74,9 @@ class Channel {
   /// Durée annoncée par la playlist, pour une vidéo.
   final Duration? duration;
 
+  /// Format de l'image imposé par la playlist : affiche en hauteur, ou paysage.
+  final bool? isPoster;
+
   Channel copyWith({
     String? name,
     List<StreamSource>? sources,
@@ -91,6 +95,7 @@ class Channel {
     origins: origins ?? this.origins,
     isVideo: isVideo ?? this.isVideo,
     duration: duration,
+    isPoster: isPoster,
   );
 
   /// Clé des favoris. L'URL d'une chaîne change souvent, son identifiant non :

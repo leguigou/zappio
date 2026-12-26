@@ -125,6 +125,7 @@ Channel _merge(List<Channel> group) {
     origins: {for (final c in group) ...c.origins},
     isVideo: first.isVideo,
     duration: group.map((c) => c.duration).nonNulls.firstOrNull,
+    isPoster: group.map((c) => c.isPoster).nonNulls.firstOrNull,
     aliases: {
       ...first.aliases,
       for (final c in group.skip(1)) ...[c.key, ...c.aliases],

@@ -2,9 +2,23 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zappio/services/m3u_parser.dart';
+import 'package:zappio/services/video_library.dart';
 import 'package:zappio/services/playlist_repository.dart';
 
 void main() {
+  test('format imposé pour les images', () {
+    final videos = parseM3u(
+      [
+        '#EXTM3U',
+        for (final format in ['affiche', 'Paysage', 'autre'])
+          '#EXTINF:-1 format="$format",$format\nhttps://a.invalid/$format.mp4',
+      ].join('\n'),
+    );
+    expect(videos.map((v) => v.isPoster), [true, false, null]);
+    final items = VideoLibrary(videos).shelves.single.items;
+    expect(items.map((i) => i.isPoster), [true, false, null]);
+  });
+
   test('un fichier .vid est une vidéo', () {
     final [film] = parseM3u(
       '#EXTM3U\n#EXTINF:-1,Film\nhttps://a.invalid/f.vid',

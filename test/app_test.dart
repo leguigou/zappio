@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show PictureRecorder;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_vlc_player_platform_interface/flutter_vlc_player_platform_interface.dart';
@@ -18,6 +20,8 @@ import 'package:zappio/services/guide_store.dart';
 import 'package:zappio/services/player_session.dart';
 import 'package:zappio/services/playlist_repository.dart';
 import 'package:zappio/services/updates.dart';
+import 'package:zappio/widgets/logo_image.dart';
+import 'package:zappio/widgets/video_widgets.dart';
 import 'package:zappio/widgets/brand.dart';
 import 'package:zappio/widgets/volume_cone.dart';
 
@@ -726,6 +730,75 @@ void main() {
     expect(find.text('Lecteur'), findsOneWidget);
     expect(find.textContaining('Ouverture : Info TV'), findsOneWidget);
     await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('bibliothèque : les affiches passent en hauteur', (tester) async {
+    Future<void> image(String url, int width, int height) async {
+      final picture = PictureRecorder();
+      Canvas(picture).drawColor(Colors.red, BlendMode.src);
+      final image = await picture.endRecording().toImage(width, height);
+      for (var size = 100; size <= 2000; size += 100) {
+        PaintingBinding.instance.imageCache.putIfAbsent(
+          LogoImage(url, maxSize: size, photo: true),
+          () => OneFrameImageStreamCompleter(
+            SynchronousFuture(ImageInfo(image: image.clone())),
+          ),
+        );
+      }
+    }
+
+    addTearDown(PaintingBinding.instance.imageCache.clear);
+    await tester.runAsync(() async {
+      await image('https://i.invalid/a.jpg', 20, 30);
+      await image('https://i.invalid/p.jpg', 32, 18);
+      final list = StringBuffer('#EXTM3U\n');
+      for (final (name, group, logo) in [
+        ('F1', 'Films', 'a'),
+        ('F2', 'Films', 'a'),
+        ('F3', 'Films', 'p'),
+        ('V1', 'Vacances', 'p'),
+      ]) {
+        list.write(
+          '#EXTINF:-1 tvg-logo="https://i.invalid/$logo.jpg" '
+          'group-title="$group",$name\nhttps://v.invalid/$name.mp4\n',
+        );
+      }
+      await catalog.importFile('films.m3u', utf8.encode('$list'));
+    });
+    await start(tester);
+    await tap(tester, find.text('Vidéos'));
+    double ratio(String name) => tester
+        .widget<AspectRatio>(
+          find.descendant(
+            of: find.ancestor(
+              of: find.text(name).last,
+              matching: find.byType(VideoCard),
+            ),
+            matching: find.byType(AspectRatio),
+          ),
+        )
+        .aspectRatio;
+    expect([ratio('F1'), ratio('F3')], [2 / 3, 2 / 3]);
+    expect(ratio('V1'), 16 / 9);
+    await tap(tester, find.widgetWithText(PillChip, 'Films'));
+    final tops = {
+      for (final name in ['F1', 'F2', 'F3'])
+        tester.getTopLeft(find.text(name).last).dy,
+    };
+    expect(tops, hasLength(1), reason: 'trois affiches par ligne');
+    await tap(tester, find.text('F1').last);
+    expect(find.text('Regarder').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Retenu au prochain lancement.
+    final again = Catalog(
+      PlaylistRepository(
+        directory: Directory.systemTemp,
+        preferences: await SharedPreferences.getInstance(),
+      ),
+    );
+    final films = catalog.library.shelves.first.items;
+    expect(again.usesPosters(films), isTrue);
   });
 
   testWidgets('bibliothèque : fiche, série, enchaînement et récentes', (
