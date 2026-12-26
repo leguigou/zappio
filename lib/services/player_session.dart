@@ -256,7 +256,7 @@ class PlayerSession extends ChangeNotifier {
   String get pauseStatus =>
       _shift?.stopped ??
       (_shift?.ready ?? false
-          ? 'La suite est gardée sur le téléphone'
+          ? 'La suite est gardée en attendant'
           : 'Préparation de la pause…');
 
   /// Retard sur le direct, ou `null` quand on y est.

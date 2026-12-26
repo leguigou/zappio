@@ -161,6 +161,7 @@ class ChannelRow extends StatelessWidget {
     required this.channel,
     required this.onTap,
     this.active = false,
+    this.detail,
     this.trailing,
   });
 
@@ -171,6 +172,9 @@ class ChannelRow extends StatelessWidget {
 
   /// Chaîne en cours de lecture.
   final bool active;
+
+  /// À la place du résumé de [channel].
+  final String? detail;
   final Widget? trailing;
 
   @override
@@ -230,6 +234,7 @@ class ChannelRow extends StatelessWidget {
                               Text(
                                 unavailable ??
                                     now?.title ??
+                                    detail ??
                                     channelDetails(channel),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,

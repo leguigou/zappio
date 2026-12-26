@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
+import '../screens/diagnostic_sheet.dart';
 import '../screens/playlist_actions.dart';
 import '../screens/settings_screen.dart';
 import '../services/availability.dart';
@@ -136,7 +137,18 @@ class _TvShellState extends State<TvShell> {
         _catalog,
         widget.updates,
         onExplore: () => _select(_Section.channels),
-        onShowVideos: (_) => _select(_Section.videos),
+        onShowVideos: (source) {
+          _select(_Section.videos);
+          _open(
+            (_) => TvShelfPage(
+              title: source.label,
+              items: () => _catalog.library.itemsOf(_catalog.videosOf(source)),
+              catalog: _catalog,
+              onPlay: _play,
+              onOpen: _open,
+            ),
+          );
+        },
       );
       return;
     }
@@ -221,6 +233,11 @@ class _TvShellState extends State<TvShell> {
                   catalog: _catalog,
                   onZap: _zap,
                   onClose: _closePlayer,
+                  onDiagnostic: () => showDiagnostic(
+                    context,
+                    _session,
+                    widget.updates.installedName,
+                  ),
                 ),
             ],
           ),

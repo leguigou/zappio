@@ -247,6 +247,15 @@ void main() {
     expect(catalog.isInGroup('Famille', kids), isFalse);
   });
 
+  test('un fichier renommé est remplacé, pas ajouté en double', () async {
+    final catalog = await newCatalog();
+    final bytes = utf8.encode('#EXTM3U\n#EXTINF:-1,Une\nhttps://a.invalid/1');
+    await catalog.importFile('liste.m3u', bytes);
+    await catalog.renameSource(catalog.sources.single, 'Ma liste');
+    await catalog.importFile('liste.m3u', bytes);
+    expect(catalog.sources.single.label, 'Ma liste');
+  });
+
   test('un favori d’avant le regroupement est conservé', () async {
     SharedPreferences.setMockInitialValues({
       'favorites': ['M6.fr@HD', 'M6.fr@SD', 'Absente.fr'],

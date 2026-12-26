@@ -143,6 +143,22 @@ void main() {
     return texts.join(' ');
   }
 
+  /// Appuie sur [key] jusqu'à choisir [text], sinon une fois sur [otherwise].
+  Future<void> pressUntil(
+    WidgetTester tester,
+    LogicalKeyboardKey key,
+    String text, {
+    LogicalKeyboardKey? otherwise,
+  }) async {
+    for (var i = 0; i < 4 && !focused().contains(text); i++) {
+      await press(tester, [key]);
+    }
+    if (otherwise != null && !focused().contains(text)) {
+      await press(tester, [otherwise]);
+    }
+    expect(focused(), contains(text));
+  }
+
   const up = LogicalKeyboardKey.arrowUp, down = LogicalKeyboardKey.arrowDown;
   const left = LogicalKeyboardKey.arrowLeft;
   const right = LogicalKeyboardKey.arrowRight;
@@ -227,7 +243,8 @@ void main() {
     await start(tester);
     await press(tester, [down, down, ok, right, down, ok]);
     expect(focused(), startsWith('Regarder'));
-    await press(tester, [down, down, ok]);
+    await pressUntil(tester, down, '2');
+    await press(tester, [ok]);
     expect(vlc.opened.last.uri, contains('2.mkv'));
     expect(tester.takeException(), isNull);
   });
@@ -282,6 +299,51 @@ void main() {
     expect(FocusManager.instance.primaryFocus!.rect.top, greaterThan(0));
     await back(tester);
     expect(focused(), 'Réglages');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('favoris vidéo et réglages d’une source', (tester) async {
+    await start(tester);
+    await press(tester, [down, down]);
+    // La série, mise en favori depuis sa fiche.
+    await press(tester, [ok, right, down, ok]);
+    expect(focused(), 'Regarder S1 E1');
+    // À côté ou dessous, selon la place.
+    await pressUntil(tester, right, 'Favori', otherwise: down);
+    await press(tester, [ok]);
+    expect(focused(), 'Retirer des favoris');
+    await back(tester);
+    expect(find.text('Mes favoris'), findsOneWidget);
+    // On retrouve la vignette d'où l'on venait, malgré la nouvelle rangée.
+    await press(tester, [ok]);
+    expect(find.text('Retirer des favoris'), findsOneWidget);
+    expect(focused(), 'Regarder S1 E1');
+    await back(tester);
+
+    // « Voir ses vidéos » n'ouvre que celles de la source.
+    await back(tester);
+    await press(tester, [down, ok]);
+    await tester.tap(find.text('example.invalid'));
+    await settle(tester);
+    await tester.tap(find.text('Voir ses vidéos'));
+    await settle(tester);
+    expect(find.text('example.invalid').hitTestable(), findsOneWidget);
+    expect(find.text('Montagne').hitTestable(), findsOneWidget);
+    await back(tester);
+    expect(find.text('example.invalid'), findsNothing);
+    expect(find.text('Lune').hitTestable(), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mode diagnostic : accessible depuis le lecteur', (tester) async {
+    await start(tester);
+    await press(tester, [right, ok]);
+    vlc.emit(VlcMediaEventType.playing);
+    await settle(tester);
+    expect(find.text('Diagnostic'), findsNothing);
+    await catalog.saveDebug(true);
+    await settle(tester);
+    expect(find.text('Diagnostic'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

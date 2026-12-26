@@ -211,7 +211,16 @@ class _LiveTabState extends State<LiveTab> {
     );
   }
 
-  Widget _buildEmpty(String? group) => group == null
+  Widget _buildEmpty(String? group) => widget.catalog.channels.isEmpty
+      ? EmptyState(
+          icon: Icons.video_library_outlined,
+          message: 'Vos sources ne contiennent que des vidéos.',
+          action: FilledButton(
+            onPressed: widget.onExplore,
+            child: const Text('Voir les vidéos'),
+          ),
+        )
+      : group == null
       ? EmptyState(
           icon: Icons.favorite_border,
           message:

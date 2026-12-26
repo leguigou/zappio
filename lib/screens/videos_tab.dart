@@ -739,9 +739,6 @@ class _ShowPageState extends State<_ShowPage> {
         for (final episode in show.episodes)
           if (episode.season == season) episode,
       ];
-      final started =
-          _catalog.positionOf(resume.video) != null ||
-          show.episodes.any((e) => _catalog.isWatched(e.video));
       // Une série n'a pas de clé à elle : son premier épisode la représente.
       final first = show.episodes.first.video;
       return CustomScrollView(
@@ -764,8 +761,7 @@ class _ShowPageState extends State<_ShowPage> {
                   const SizedBox(height: 4),
                   Text(
                     '${seasons.length} saison${seasons.length > 1 ? 's' : ''}'
-                    ' · ${show.episodes.length} '
-                    'épisode${show.episodes.length > 1 ? 's' : ''}',
+                    ' · ${episodeCount(show.episodes.length)}',
                     style: _pageDetail,
                   ),
                   const SizedBox(height: 14),
@@ -774,7 +770,8 @@ class _ShowPageState extends State<_ShowPage> {
                     onPressed: () => widget.onPlay(resume.video),
                     icon: const Icon(Icons.play_arrow),
                     label: Text(
-                      '${started ? 'Reprendre' : 'Regarder'} ${resume.code}',
+                      '${_catalog.isStarted(show) ? 'Reprendre' : 'Regarder'} '
+                      '${resume.code}',
                     ),
                   ),
                   const SizedBox(height: 14),

@@ -35,6 +35,7 @@ class PlaylistSource {
     required this.id,
     required this.label,
     this.url,
+    this.file,
     this.updatedAt,
     this.enabled = true,
     this.count = 0,
@@ -48,6 +49,7 @@ class PlaylistSource {
         final String url => Uri.parse(url),
         _ => null,
       },
+      file = json['file'] as String?,
       updatedAt = switch (json['date']) {
         final int date => DateTime.fromMillisecondsSinceEpoch(date),
         _ => null,
@@ -64,6 +66,9 @@ class PlaylistSource {
   /// Adresse d'origine, absente pour un fichier local.
   final Uri? url;
 
+  /// Nom du fichier importé, pour le reconnaître même renommé dans Zappio.
+  final String? file;
+
   /// Dernier téléchargement, inconnu pour un fichier local.
   final DateTime? updatedAt;
   final bool enabled;
@@ -74,6 +79,7 @@ class PlaylistSource {
 
   PlaylistSource copyWith({
     String? label,
+    String? file,
     DateTime? updatedAt,
     bool? enabled,
     int? count,
@@ -81,6 +87,7 @@ class PlaylistSource {
   }) => PlaylistSource(
     id: id,
     url: url,
+    file: file ?? this.file,
     label: label ?? this.label,
     updatedAt: updatedAt ?? this.updatedAt,
     enabled: enabled ?? this.enabled,
@@ -92,6 +99,7 @@ class PlaylistSource {
     'id': id,
     'label': label,
     'url': url?.toString(),
+    'file': file,
     'date': updatedAt?.millisecondsSinceEpoch,
     'enabled': enabled,
     'count': count,

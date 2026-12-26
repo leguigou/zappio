@@ -141,6 +141,7 @@ class TvChannelsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final channels = AvailabilityScope.of(context).shown(catalog.visible);
     final country = catalog.country, category = catalog.category;
+    final origin = catalog.origin;
     // La France d'abord, la plupart du temps.
     final countries = [
       ...catalog.countries.where((c) => c.value == 'fr'),
@@ -176,6 +177,19 @@ class TvChannelsPage extends StatelessWidget {
                 autofocus: true,
                 onTap: () => _search(context),
               ),
+              if (catalog.origins.length > 1)
+                TvPill(
+                  text: origin?.label ?? 'Source',
+                  selected: origin != null,
+                  onTap: () => _pick(
+                    context,
+                    title: 'Source',
+                    all: 'Toutes les sources',
+                    facets: catalog.origins,
+                    selected: origin == null ? null : '${origin.id}',
+                    onSelect: catalog.selectOrigin,
+                  ),
+                ),
               if (countries.isNotEmpty)
                 TvPill(
                   text: country == null
@@ -382,7 +396,13 @@ class _TvSearchPageState extends State<TvSearchPage> {
             ],
             itemBuilder: (index) => _TvBroadcastCard(
               broadcast: broadcasts[index],
-              onPlay: widget.onPlay,
+              onWatch: () => widget.onPlay(
+                broadcasts[index].channel,
+                list: {
+                  for (final (:channel, programme: _) in broadcasts)
+                    channel.key: channel,
+                }.values.toList(),
+              ),
             ),
           ),
       ],
@@ -391,10 +411,10 @@ class _TvSearchPageState extends State<TvSearchPage> {
 }
 
 class _TvBroadcastCard extends StatelessWidget {
-  const _TvBroadcastCard({required this.broadcast, required this.onPlay});
+  const _TvBroadcastCard({required this.broadcast, required this.onWatch});
 
   final Broadcast broadcast;
-  final TvPlay onPlay;
+  final VoidCallback onWatch;
 
   @override
   Widget build(BuildContext context) {
@@ -403,12 +423,8 @@ class _TvBroadcastCard extends StatelessWidget {
     return SizedBox(
       width: 300,
       child: TvButton(
-        onTap: () => showProgramme(
-          context,
-          channel,
-          programme,
-          onWatch: () => onPlay(channel),
-        ),
+        onTap: () =>
+            showProgramme(context, channel, programme, onWatch: onWatch),
         builder: (_, focused) => Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -475,10 +491,20 @@ class TvVideosPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shelves = catalog.library.shelves;
+    final favorites = catalog.library.itemsOf(catalog.favoriteVideos);
+    final rails = [
+      if (favorites.isNotEmpty) ('Mes favoris', favorites),
+      for (final shelf in catalog.library.shelves) (shelf.name, shelf.items),
+    ];
     return ListView.builder(
       padding: EdgeInsets.symmetric(vertical: tvMargin.top),
-      itemCount: shelves.length + 1,
+      itemCount: rails.length + 1,
+      // La rangée des favoris peut apparaître : les autres gardent la leur, et
+      // la vignette choisie.
+      findChildIndexCallback: (key) {
+        final index = rails.indexWhere((rail) => ValueKey(rail.$1) == key);
+        return index < 0 ? null : index + 1;
+      },
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
@@ -486,22 +512,31 @@ class TvVideosPage extends StatelessWidget {
             child: const TvTitle('Vidéos'),
           );
         }
-        final shelf = shelves[index - 1];
-        final poster = catalog.usesPosters(shelf.items);
-        final items = shelf.items.take(_maxRail).toList();
-        final more = shelf.items.length > items.length;
+        final (name, all) = rails[index - 1];
+        final favorite = favorites.isNotEmpty && index == 1;
+        final poster = catalog.usesPosters(all);
+        final items = all.take(_maxRail).toList();
+        final more = all.length > items.length;
         return TvRail(
-          title: shelf.name,
+          key: ValueKey(name),
+          title: name,
           height: TvVideoCard.heightOf(poster: poster),
           keys: [for (final item in items) _keyOf(item), if (more) 'tout voir'],
           itemBuilder: (i) => i == items.length
               ? Center(
                   child: TvPill(
                     icon: Icons.grid_view,
-                    text: 'Tout voir (${thousands(shelf.items.length)})',
+                    text: 'Tout voir (${thousands(all.length)})',
                     onTap: () => onOpen(
                       (_) => TvShelfPage(
-                        name: shelf.name,
+                        title: name,
+                        items: () => favorite
+                            ? catalog.library.itemsOf(catalog.favoriteVideos)
+                            : catalog.library.shelves
+                                      .where((shelf) => shelf.name == name)
+                                      .firstOrNull
+                                      ?.items ??
+                                  const [],
                         catalog: catalog,
                         onPlay: onPlay,
                         onOpen: onOpen,
@@ -532,34 +567,33 @@ String _keyOf(LibraryItem item) => switch (item) {
   Show(:final name) => 'série $name',
 };
 
-/// Tout un rayon.
+/// Toutes les vidéos d'un rayon, des favoris ou d'une source.
 class TvShelfPage extends StatelessWidget {
   const TvShelfPage({
     super.key,
-    required this.name,
+    required this.title,
+    required this.items,
     required this.catalog,
     required this.onPlay,
     required this.onOpen,
   });
 
-  final String name;
+  final String title;
+
+  /// Relu à chaque affichage, pour suivre le catalogue.
+  final List<LibraryItem> Function() items;
   final Catalog catalog;
   final TvPlay onPlay;
   final TvOpen onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final items =
-        catalog.library.shelves
-            .where((shelf) => shelf.name == name)
-            .firstOrNull
-            ?.items ??
-        const <LibraryItem>[];
+    final items = this.items();
     final poster = catalog.usesPosters(items);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(padding: tvMargin.copyWith(bottom: 4), child: TvTitle(name)),
+        Padding(padding: tvMargin.copyWith(bottom: 4), child: TvTitle(title)),
         Expanded(
           child: ClipRect(
             child: GridView.builder(
@@ -680,7 +714,6 @@ class _TvItemPageState extends State<TvItemPage> {
     final position = _catalog.positionOf(video);
     final progress = _catalog.progressOf(video);
     final duration = _catalog.durationOf(video);
-    final favorite = _catalog.isFavorite(video);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -718,14 +751,19 @@ class _TvItemPageState extends State<TvItemPage> {
                 text: 'Depuis le début',
                 onTap: () => widget.onPlay(video, fromStart: true),
               ),
-            TvPill(
-              icon: favorite ? Icons.favorite : Icons.favorite_border,
-              text: favorite ? 'Retirer des favoris' : 'Favori',
-              onTap: () => _catalog.toggleFavorite(video),
-            ),
+            _buildFavorite(video),
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildFavorite(Channel video) {
+    final favorite = _catalog.isFavorite(video);
+    return TvPill(
+      icon: favorite ? Icons.favorite : Icons.favorite_border,
+      text: favorite ? 'Retirer des favoris' : 'Favori',
+      onTap: () => _catalog.toggleFavorite(video),
     );
   }
 
@@ -743,8 +781,7 @@ class _TvItemPageState extends State<TvItemPage> {
         _buildHeader(
           show.name,
           '${seasons.length} saison${seasons.length > 1 ? 's' : ''} · '
-          '${show.episodes.length} '
-          'épisode${show.episodes.length > 1 ? 's' : ''}',
+          '${episodeCount(show.episodes.length)}',
         ),
         Wrap(
           spacing: 14,
@@ -752,11 +789,14 @@ class _TvItemPageState extends State<TvItemPage> {
           children: [
             TvPill(
               icon: Icons.play_arrow,
-              text: 'Regarder ${resume.code}',
+              text:
+                  '${_catalog.isStarted(show) ? 'Reprendre' : 'Regarder'} '
+                  '${resume.code}',
               selected: true,
               autofocus: true,
               onTap: () => widget.onPlay(resume.video),
             ),
+            _buildFavorite(show.episodes.first.video),
             if (seasons.length > 1)
               for (final value in seasons)
                 TvPill(

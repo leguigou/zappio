@@ -126,6 +126,17 @@ void main() {
     }
   }
 
+  /// L'écriture sur disque et l'analyse se font hors de l'horloge simulée.
+  Future<void> waitUntil(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 200 && !(done() && !catalog.loading); i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    await settle(tester);
+  }
+
   Future<void> tap(WidgetTester tester, Finder finder) async {
     await tester.tap(finder);
     await settle(tester);
@@ -446,7 +457,7 @@ void main() {
   ) async {
     await start(tester);
     await tap(tester, find.text('Guide'));
-    expect(find.text('Télécharger le programme'), findsOneWidget);
+    expect(find.text('Télécharger le guide'), findsOneWidget);
   });
 
   testWidgets('choisir la qualité depuis le lecteur', (tester) async {
@@ -965,5 +976,92 @@ void main() {
     // Le nouveau groupe est affiché aussitôt.
     expect(find.text('Sport TV').hitTestable(), findsWidgets);
     expect(find.text('Info TV').hitTestable(), findsNothing);
+  });
+
+  /// Ajoute les vidéos à la playlist de départ.
+  Future<void> addVideos(WidgetTester tester) async {
+    catalog.importFile('films.m3u', utf8.encode(_videos)).ignore();
+    await waitUntil(tester, () => catalog.library.videos.isNotEmpty);
+  }
+
+  testWidgets('une série favorite reste une série partout', (tester) async {
+    await start(tester);
+    await addVideos(tester);
+    final library = catalog.library;
+    final show = library.showNamed('Lune')!;
+    // Le cœur d'un épisode est celui de sa série.
+    await catalog.toggleFavorite(show.episodes.last.video);
+    await catalog.toggleFavorite(
+      library.videos.firstWhere((v) => v.name == 'Plage'),
+    );
+    await settle(tester);
+    expect(catalog.isFavorite(show.episodes.first.video), isTrue);
+
+    await tap(tester, find.text('Favoris'));
+    expect(find.text('Lune S01E01').hitTestable(), findsNothing);
+    expect(find.text('2 épisodes').hitTestable(), findsOneWidget);
+    await tap(tester, find.text('Lune').hitTestable().first);
+    // La fiche s'ouvre, sans lancer un épisode au hasard.
+    expect(find.text('1 saison · 2 épisodes'), findsOneWidget);
+    expect(vlc.opened, isEmpty);
+    await tap(tester, find.byTooltip('Retirer des favoris').hitTestable());
+    expect(catalog.favoriteVideos.single.name, 'Plage');
+
+    // Le mini-lecteur porte le nom de la série, puis l'épisode.
+    await tap(tester, find.text('Regarder S1 E1'));
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('S1 E1').hitTestable(), findsOneWidget);
+    expect(find.text('Lune S01E01').hitTestable(), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('la loupe du lecteur cherche aussi les vidéos', (tester) async {
+    await start(tester);
+    await addVideos(tester);
+    await tap(tester, find.text('Chaînes'));
+    await tap(tester, find.text('Info TV').hitTestable().first);
+    await tap(tester, find.byTooltip('Rechercher').hitTestable());
+    await tester.enterText(find.byType(TextField).hitTestable(), 'plage');
+    await settle(tester);
+    await tap(tester, find.text('Plage').hitTestable().first);
+    expect(find.text('Films · 1 h 30').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('des sources sans aucune chaîne', (tester) async {
+    await start(tester);
+    await addVideos(tester);
+    catalog.enableSource(catalog.sources.first, false).ignore();
+    await waitUntil(tester, () => catalog.channels.isEmpty);
+    await tap(tester, find.byTooltip('Réglages'));
+    expect(
+      find.textContaining('3  vidéos', findRichText: true),
+      findsOneWidget,
+    );
+    await tap(tester, find.byTooltip('Retour').hitTestable());
+    // La page des réglages finit de se refermer.
+    await settle(tester);
+    await tap(tester, find.text('Voir les vidéos'));
+    expect(find.text('Plage').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('supprimer un groupe demande confirmation', (tester) async {
+    await start(tester);
+    await catalog.toggleFavorite(catalog.visible.first);
+    await catalog.createGroup('Famille');
+    await settle(tester);
+    await tap(tester, find.text('Favoris'));
+    await tap(tester, find.text('Famille').hitTestable());
+    await tap(tester, find.byTooltip('Supprimer le groupe'));
+    await tap(tester, find.text('Annuler'));
+    expect(catalog.groups, ['Famille']);
+    await tap(tester, find.byTooltip('Supprimer le groupe'));
+    await tap(tester, find.text('Supprimer'));
+    expect(catalog.groups, isEmpty);
+    expect(find.byTooltip('Supprimer le groupe'), findsNothing);
+    expect(catalog.favorites(), hasLength(1));
+    expect(tester.takeException(), isNull);
   });
 }

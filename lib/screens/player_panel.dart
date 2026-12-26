@@ -74,6 +74,7 @@ class PlayerPanel extends StatelessWidget {
                 height: miniHeight,
                 child: _MiniBar(
                   session: session,
+                  catalog: catalog,
                   channel: channel,
                   videoWidth: video.width,
                 ),
@@ -366,7 +367,11 @@ class _VideoSurfaceState extends State<_VideoSurface> {
               Expanded(
                 child: fullscreen
                     ? Text(
-                        widget.channel.name,
+                        [
+                          widget.catalog.library.showOf(widget.channel)?.name ??
+                              widget.channel.name,
+                          ?episodeTitle(widget.catalog, widget.channel),
+                        ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -641,11 +646,7 @@ class _NextOffer extends StatelessWidget {
               style: const TextStyle(color: ZColors.muted),
             ),
             Text(
-              switch (episode) {
-                Episode(:final code, title: '') => code,
-                Episode(:final code, :final title) => '$code · $title',
-                null => next.name,
-              },
+              episode?.label ?? next.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
@@ -713,11 +714,13 @@ class _PlayButton extends StatelessWidget {
 class _MiniBar extends StatelessWidget {
   const _MiniBar({
     required this.session,
+    required this.catalog,
     required this.channel,
     required this.videoWidth,
   });
 
   final PlayerSession session;
+  final Catalog catalog;
   final Channel channel;
 
   /// Place laissée à la vidéo, dessinée par-dessus.
@@ -746,7 +749,7 @@ class _MiniBar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  channel.name,
+                  catalog.library.showOf(channel)?.name ?? channel.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -754,9 +757,11 @@ class _MiniBar extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (GuideScope.of(context).current(channel) case final now?)
+                if (episodeTitle(catalog, channel) ??
+                        GuideScope.of(context).current(channel)?.title
+                    case final detail?)
                   Text(
-                    now.title,
+                    detail,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: ZColors.muted),
@@ -775,6 +780,10 @@ class _MiniBar extends StatelessWidget {
     ),
   );
 }
+
+/// « S1 E2 · La suite », ou `null` hors d'une série.
+String? episodeTitle(Catalog catalog, Channel channel) =>
+    catalog.library.episodeOf(channel)?.label;
 
 enum _Zap { mine, similar }
 
@@ -838,10 +847,8 @@ class _DetailsState extends State<_Details> {
                           ? [
                               if (episode == null)
                                 ...channel.categories.map(categoryLabel)
-                              else ...[
-                                episode.code,
-                                if (episode.title.isNotEmpty) episode.title,
-                              ],
+                              else
+                                episode.label,
                               if (duration != null) videoLength(duration),
                             ].join(' · ')
                           : channelDetails(channel),
@@ -898,7 +905,7 @@ class _DetailsState extends State<_Details> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Rechercher une chaîne',
+                  tooltip: 'Rechercher',
                   iconSize: 28,
                   icon: const Icon(Icons.search),
                   onPressed: widget.onSearch,

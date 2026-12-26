@@ -41,6 +41,8 @@ String? unavailableLabel(ChannelState? state) => switch (state) {
   ChannelState.working || null => null,
 };
 
+String episodeCount(int count) => '$count épisode${count > 1 ? 's' : ''}';
+
 /// Résumé d'une chaîne : « 🇫🇷 · 1080p · 2 versions · Infos ».
 String channelDetails(Channel channel) {
   final country = channel.country;

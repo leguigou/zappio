@@ -63,6 +63,9 @@ class Episode implements Comparable<Episode> {
   /// « S1 E3 ».
   String get code => 'S$season E$number';
 
+  /// « S1 E3 · Le retour ».
+  String get label => title.isEmpty ? code : '$code · $title';
+
   @override
   int compareTo(Episode other) => season == other.season
       ? number.compareTo(other.number)

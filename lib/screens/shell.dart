@@ -11,6 +11,7 @@ import '../services/player_session.dart';
 import '../services/playlist_repository.dart';
 import '../services/session_factory.dart';
 import '../services/updates.dart';
+import '../services/video_library.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import 'diagnostic_sheet.dart';
@@ -67,7 +68,6 @@ class _ShellState extends State<Shell> {
   final _pauses = Directory('${Directory.systemTemp.path}/zappio-pauses');
   late final PictureInPicture _pip;
   late final AppLifecycleListener _lifecycle;
-  final _searchFocus = FocusNode();
   final _videos = GlobalKey<NavigatorState>();
   _Tab _tab = _Tab.live;
 
@@ -129,12 +129,10 @@ class _ShellState extends State<Shell> {
     _lifecycle.dispose();
     _pip.dispose();
     _session.dispose();
-    _searchFocus.dispose();
     super.dispose();
   }
 
   void _goTo(_Tab tab) {
-    _searchFocus.unfocus();
     _session.setMode(PlayerMode.mini);
     setState(() {
       _tab = tab;
@@ -158,12 +156,17 @@ class _ShellState extends State<Shell> {
     );
   }
 
-  void _search() {
-    _goTo(_Tab.channels);
-    _searchFocus.requestFocus();
+  void _openVideo(LibraryItem item) {
+    _goTo(_Tab.videos);
+    final navigator = _videos.currentState!..popUntil((route) => route.isFirst);
+    VideosTab.openItem(navigator.context, _catalog, _play, item);
   }
 
-  void _openSearch() => setState(() => _searching = true);
+  /// La recherche, unique, passe devant le lecteur s'il est ouvert.
+  void _openSearch() {
+    _session.setMode(PlayerMode.mini);
+    setState(() => _searching = true);
+  }
 
   void _closeSearch() {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -242,7 +245,11 @@ class _ShellState extends State<Shell> {
                               catalog: _catalog,
                               updates: widget.updates,
                               onPlay: _play,
-                              onExplore: () => _goTo(_Tab.channels),
+                              onExplore: () => _goTo(
+                                _catalog.channels.isEmpty
+                                    ? _Tab.videos
+                                    : _Tab.channels,
+                              ),
                               onSearch: _openSearch,
                               onShowVideos: _showVideos,
                               onShowRecents: () =>
@@ -257,7 +264,6 @@ class _ShellState extends State<Shell> {
                           ExploreTab(
                             catalog: _catalog,
                             current: current,
-                            searchFocus: _searchFocus,
                             onPlay: _play,
                           ),
                           if (tabs.contains(_Tab.videos))
@@ -273,6 +279,7 @@ class _ShellState extends State<Shell> {
                             catalog: _catalog,
                             current: current,
                             onPlay: _play,
+                            onOpen: _openVideo,
                           ),
                         ],
                       ),
@@ -299,7 +306,7 @@ class _ShellState extends State<Shell> {
                 PlayerPanel(
                   session: _session,
                   catalog: _catalog,
-                  onSearch: _search,
+                  onSearch: _openSearch,
                   onPictureInPicture: _pip.enter,
                   onDiagnostic: () => showDiagnostic(
                     context,

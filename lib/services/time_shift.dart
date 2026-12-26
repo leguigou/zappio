@@ -83,7 +83,7 @@ class TimeShift extends ChangeNotifier {
       _stop('Cette chaîne ne permet pas de longue pause');
     } on FileSystemException catch (e) {
       journal.add('Pause du direct : $e');
-      _stop('Plus assez de place sur le téléphone');
+      _stop('Plus assez de place sur l’appareil');
     } on Exception catch (e) {
       if (_closed) return;
       journal.add('Pause du direct : $e');
@@ -185,7 +185,7 @@ class TimeShift extends ChangeNotifier {
       return false;
     }
     if (state.freeBytes < freeBytes) {
-      _stop('Plus assez de place sur le téléphone');
+      _stop('Plus assez de place sur l’appareil');
       return false;
     }
     return true;

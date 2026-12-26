@@ -1,7 +1,7 @@
 # Zappio
 
 Application Flutter (Android) qui importe une playlist M3U, affiche ses chaînes
-et les lit avec libVLC.
+et les lit avec libVLC, sur téléphone et sur télé (Android TV, Google TV).
 
 APK signé et archives : <https://zappio.deloffre.fr/> — dépôt : `/apk/`,
 mode d'emploi : `docs/DEPOT-APK.md`.
@@ -24,6 +24,9 @@ Tests : `flutter test`
 teste et compile l'application à chaque envoi. L'APK se télécharge en bas de la
 page de l'exécution (gardé 14 jours). Il ne contient que la
 version 64 bits (`arm64-v8a`), pour réduire sa taille.
+
+Un second APK, `Zappio-Tele-X.apk` (32 bits, `armeabi-v7a`), est destiné aux
+télés. Il n'est pas publié : à installer à la main, sans mise à jour automatique.
 
 Quand `main` reçoit une version de `pubspec.yaml` qui n'a pas encore de tag,
 l'APK signé est aussi publié dans Releases. Il faut pour cela deux secrets dans
@@ -60,6 +63,9 @@ il faut désinstaller l'ancien avant d'installer le nouveau.
 | `lib/services/diagnostics.dart` | Journal du lecteur et contrôle d'un flux |
 | `lib/services/picture_in_picture.dart` | Fenêtre flottante, avec `MainActivity.kt` |
 | `lib/services/updates.dart` | Mises à jour depuis le dépôt d'APK |
+| `lib/services/search.dart` | Recherche unique : chaînes, vidéos et guide |
+| `lib/services/tracks.dart` | Langues et sous-titres |
+| `lib/tv/` | Interface de la télé, pilotée à la télécommande |
 | `lib/screens/shell.dart` | Onglets et navigation |
 | `lib/screens/player_panel.dart` | Page de lecture, plein écran et mini-lecteur |
 | `lib/theme.dart` | Couleurs et styles |

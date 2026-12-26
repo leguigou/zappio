@@ -15,7 +15,6 @@ class ExploreTab extends StatefulWidget {
     super.key,
     required this.catalog,
     required this.current,
-    required this.searchFocus,
     required this.onPlay,
   });
 
@@ -23,7 +22,6 @@ class ExploreTab extends StatefulWidget {
 
   /// Chaîne en cours de lecture.
   final Channel? current;
-  final FocusNode searchFocus;
   final ValueChanged<Channel> onPlay;
 
   @override
@@ -112,7 +110,6 @@ class _ExploreTabState extends State<ExploreTab> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: TextField(
               controller: _search,
-              focusNode: widget.searchFocus,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: 'Rechercher une chaîne',

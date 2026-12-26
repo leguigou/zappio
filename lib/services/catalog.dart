@@ -139,10 +139,10 @@ class Catalog extends ChangeNotifier {
   Future<void> importFile(String name, List<int> bytes) => _exclusive(() async {
     final received = await _repository.check(bytes);
     final known = _sources
-        .where((s) => s.url == null && s.label == name)
+        .where((s) => s.url == null && (s.file ?? s.label) == name)
         .firstOrNull;
     await _receive(
-      known ?? PlaylistSource(id: _newId, label: name),
+      known ?? PlaylistSource(id: _newId, label: name, file: name),
       received,
       enable: true,
     );
@@ -251,7 +251,12 @@ class Catalog extends ChangeNotifier {
   Future<void> renameSource(PlaylistSource source, String label) async {
     final index = _sources.indexWhere((s) => s.id == source.id);
     if (index < 0) return;
-    _sources[index] = _sources[index].copyWith(label: label);
+    final former = _sources[index];
+    _sources[index] = former.copyWith(
+      label: label,
+      // Les fichiers ajoutés avant la 0.9.3 n'ont que leur nom affiché.
+      file: former.url == null ? former.file ?? former.label : null,
+    );
     notifyListeners();
     await _repository.saveSources(_sources);
   }
@@ -351,6 +356,14 @@ class Catalog extends ChangeNotifier {
       }
     }
     _adoptGroupedKeys(_favorites);
+    // Un épisode mis en favori désigne désormais sa série.
+    final favorites = {
+      for (final key in _favorites)
+        if (_byKey[key] case final channel?) _favoriteKey(channel) else key,
+    };
+    _favorites
+      ..clear()
+      ..addAll(favorites);
     _adoptGroupedKeys(_recents);
     for (final MapEntry(:key, :value) in _groups.entries) {
       _groups[key] = value.map(_groupedKey).toSet();
@@ -510,6 +523,12 @@ class Catalog extends ChangeNotifier {
     return (seen == null ? null : show.after(seen)) ?? show.episodes.first;
   }
 
+  /// La série est entamée. Une fois vue en entier, elle repart du début.
+  bool isStarted(Show show) {
+    final resume = resumeOf(show);
+    return positionOf(resume.video) != null || resume != show.episodes.first;
+  }
+
   void search(String query) => _filter(() => _query = query);
   void selectCategory(String? value) => _filter(() => _category = value);
   void selectCountry(String? value) => _filter(() => _country = value);
@@ -591,17 +610,24 @@ class Catalog extends ChangeNotifier {
 
   List<String> get groups => _groups.keys.toList();
 
-  bool isFavorite(Channel channel) => _favorites.contains(channel.key);
+  /// Une série n'a pas de clé à elle : son premier épisode la représente. Le
+  /// cœur est ainsi le même sur sa fiche et sur chacun de ses épisodes.
+  String _favoriteKey(Channel channel) =>
+      _library.showOf(channel)?.episodes.first.video.key ?? channel.key;
+
+  bool isFavorite(Channel channel) =>
+      _favorites.contains(_favoriteKey(channel));
 
   bool isInGroup(String group, Channel channel) =>
       _groups[group]?.contains(channel.key) ?? false;
 
   Future<void> toggleFavorite(Channel channel) async {
-    if (!_favorites.remove(channel.key)) {
-      _favorites.add(channel.key);
+    final key = _favoriteKey(channel);
+    if (!_favorites.remove(key)) {
+      _favorites.add(key);
     } else {
       for (final keys in _groups.values) {
-        keys.remove(channel.key);
+        keys.remove(key);
       }
     }
     notifyListeners();

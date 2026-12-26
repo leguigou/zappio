@@ -96,7 +96,7 @@ class _UrlDialogState extends State<_UrlDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Adresse de la playlist'),
+    title: const Text('Adresse de la source'),
     content: TextField(
       controller: _controller,
       autofocus: true,

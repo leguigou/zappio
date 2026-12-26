@@ -216,7 +216,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: SizedBox(
             width: double.infinity,
             child: Text(
-              'Touchez une source pour la modifier',
+              'Choisissez une source pour la modifier',
               style: TextStyle(fontSize: 14, color: ZColors.muted),
             ),
           ),
@@ -270,6 +270,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildPlaylist() {
     final playlist = _catalog.playlist;
+    final channels = _catalog.channels.length;
+    final videos = _catalog.library.videos.length;
     final loading = _catalog.loading;
     final active = _catalog.sources.where((s) => s.enabled).length;
     final online = _catalog.sources.any((s) => s.enabled && s.url != null);
@@ -282,7 +284,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'MES CHAÎNES',
+                'MES SOURCES',
                 style: TextStyle(
                   color: ZColors.lime,
                   fontSize: 13,
@@ -293,22 +295,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 4),
               if (playlist == null)
                 const Text(
-                  'Aucune chaîne',
+                  'Aucune source',
                   style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
                 )
               else ...[
                 Text.rich(
                   TextSpan(
-                    text: thousands(_catalog.channels.length),
+                    text: thousands(channels > 0 ? channels : videos),
                     style: const TextStyle(
                       fontSize: 42,
                       height: 1.15,
                       fontWeight: FontWeight.w800,
                     ),
-                    children: const [
+                    children: [
                       TextSpan(
-                        text: '  chaînes',
-                        style: TextStyle(
+                        text: channels == 0
+                            ? '  vidéo${videos > 1 ? 's' : ''}'
+                            : '  chaîne${channels > 1 ? 's' : ''}',
+                        style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w600,
                         ),
@@ -318,9 +322,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  active > 1
-                      ? '$active sources réunies, sans doublon'
-                      : 'Ajoutez d’autres sources, elles seront réunies',
+                  [
+                    if (channels > 0 && videos > 0)
+                      'et ${thousands(videos)} vidéo${videos > 1 ? 's' : ''}',
+                    active > 1
+                        ? '$active sources réunies, sans doublon'
+                        : 'Ajoutez d’autres sources, elles seront réunies',
+                  ].join('\n'),
                   style: const TextStyle(color: ZColors.muted),
                 ),
               ],

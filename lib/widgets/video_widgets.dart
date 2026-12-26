@@ -220,10 +220,7 @@ class VideoCard extends StatelessWidget {
     };
     final progress = video == null ? null : catalog.progressOf(video);
     final (title, detail) = switch (item) {
-      Show(:final episodes) => (
-        item.name,
-        '${episodes.length} épisode${episodes.length > 1 ? 's' : ''}',
-      ),
+      Show(:final episodes) => (item.name, episodeCount(episodes.length)),
       SingleVideo(:final video) => _describe(video),
     };
     return Semantics(

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/channel.dart';
 import '../services/catalog.dart';
+import '../services/labels.dart';
+import '../services/video_library.dart';
 import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 import 'group_editor.dart';
@@ -13,11 +15,15 @@ class FavoritesTab extends StatelessWidget {
     required this.catalog,
     required this.current,
     required this.onPlay,
+    required this.onOpen,
   });
 
   final Catalog catalog;
   final Channel? current;
   final ValueChanged<Channel> onPlay;
+
+  /// Ouvre la fiche d'une vidéo ou d'une série.
+  final ValueChanged<LibraryItem> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -70,11 +76,22 @@ class FavoritesTab extends StatelessWidget {
                     },
                     itemBuilder: (_, index) {
                       final channel = channels[index];
+                      final show = catalog.library.showOf(channel);
+                      final playing = current;
                       return ChannelRow(
                         key: ValueKey(channel.key),
-                        channel: channel,
-                        active: channel.key == current?.key,
-                        onTap: () => onPlay(channel),
+                        channel: channel.copyWith(name: show?.name),
+                        detail: show == null
+                            ? null
+                            : episodeCount(show.episodes.length),
+                        active: show == null
+                            ? channel.key == playing?.key
+                            : playing != null &&
+                                  catalog.library.showOf(playing) == show,
+                        // Une vidéo s'ouvre sur sa fiche, comme dans Vidéos.
+                        onTap: () => channel.isVideo
+                            ? onOpen(show ?? SingleVideo(channel))
+                            : onPlay(channel),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [

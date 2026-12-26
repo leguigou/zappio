@@ -47,9 +47,10 @@ Future<void> editGroup(BuildContext context, Catalog catalog, String group) {
                     IconButton(
                       tooltip: 'Supprimer le groupe',
                       icon: const Icon(Icons.delete_outline),
-                      onPressed: () {
-                        Navigator.pop(sheet);
-                        catalog.deleteGroup(group);
+                      onPressed: () async {
+                        if (!await _confirmRemoval(sheet, group)) return;
+                        if (sheet.mounted) Navigator.pop(sheet);
+                        await catalog.deleteGroup(group);
                       },
                     ),
                     TextButton(
@@ -88,6 +89,28 @@ Future<void> editGroup(BuildContext context, Catalog catalog, String group) {
     ),
   );
 }
+
+Future<bool> _confirmRemoval(BuildContext context, String group) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Supprimer ce groupe ?'),
+        content: Text(
+          '« $group » disparaîtra. Ses chaînes resteront dans vos favoris.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 class _NameDialog extends StatefulWidget {
   const _NameDialog({required this.existing});

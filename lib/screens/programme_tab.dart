@@ -102,7 +102,7 @@ class _ProgrammeTabState extends State<ProgrammeTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const TabTitle('Programme TV'),
+              const TabTitle('Guide TV'),
               if (channels.isEmpty || end == null)
                 Expanded(child: _buildEmpty(guide))
               else ...[
@@ -190,7 +190,7 @@ class _ProgrammeTabState extends State<ProgrammeTab> {
   Widget _buildEmpty(Guide guide) => EmptyState(
     icon: Icons.calendar_month_outlined,
     message: guide.updatedAt == null
-        ? 'Le programme TV n’est pas encore téléchargé.'
+        ? 'Le guide TV n’est pas encore téléchargé.'
         : 'Aucune de vos chaînes n’est dans le guide TV, qui couvre les '
               'chaînes françaises.',
     action: guide.updatedAt != null
@@ -201,7 +201,7 @@ class _ProgrammeTabState extends State<ProgrammeTab> {
               guide.refresh,
               failure: 'Le guide TV n’a pas pu être téléchargé.',
             ),
-            child: const Text('Télécharger le programme'),
+            child: const Text('Télécharger le guide'),
           ),
   );
 }

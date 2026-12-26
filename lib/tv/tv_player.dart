@@ -28,6 +28,7 @@ class TvPlayer extends StatefulWidget {
     required this.catalog,
     required this.onZap,
     required this.onClose,
+    required this.onDiagnostic,
   });
 
   final PlayerSession session;
@@ -36,6 +37,7 @@ class TvPlayer extends StatefulWidget {
   /// Chaîne suivante (1) ou précédente (-1).
   final ValueChanged<int> onZap;
   final VoidCallback onClose;
+  final VoidCallback onDiagnostic;
 
   @override
   State<TvPlayer> createState() => TvPlayerState();
@@ -286,10 +288,7 @@ class TvPlayerState extends State<TvPlayer> {
     final guide = GuideScope.of(context);
     final now = _isLibraryVideo ? null : guide.current(channel);
     final detail = episode != null
-        ? [
-            episode.code,
-            if (episode.title.isNotEmpty) episode.title,
-          ].join(' · ')
+        ? episode.label
         : now == null
         ? null
         : '${now.title} · ${timeRange(now)}';
@@ -373,6 +372,12 @@ class TvPlayerState extends State<TvPlayer> {
                       text: 'Qualité',
                       onTap: () => showQualitySheet(context, session),
                     ),
+                  if (session.failure != null || session.debug)
+                    TvPill(
+                      icon: Icons.troubleshoot,
+                      text: 'Diagnostic',
+                      onTap: widget.onDiagnostic,
+                    ),
                 ],
               ),
             ),
@@ -449,10 +454,7 @@ class _NextOffer extends StatelessWidget {
               style: const TextStyle(fontSize: 15, color: ZColors.muted),
             ),
             Text(
-              [
-                ?episode?.code,
-                if (episode?.title.isNotEmpty ?? false) episode!.title,
-              ].join(' · '),
+              episode?.label ?? next.name,
               style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
             ),
             const Text(
