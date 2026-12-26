@@ -29,8 +29,9 @@ jobs:
       - name: Faire de la place sur cette machine jetable
         run: |
           df -h / /mnt | cat
-          sudo apt-get install -y -qq imagemagick > /dev/null
-          convert -version | head -1
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q pillow
+          "$RUNNER_TEMP/py/bin/python" -c 'import PIL; print("photo", PIL.__version__)'
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
           df -h / | cat
       - name: Démarrer une Google TV virtuelle
@@ -81,7 +82,7 @@ jobs:
           timeout 400 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -20 "$RUNNER_TEMP/emu.log"; exit 1; }
           key() { for k in "$@"; do "$adb" shell input keyevent "$k"; sleep 1; done; }
           texte() { "$adb" shell rm -f /sdcard/d.xml; "$adb" shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; "$adb" shell cat /sdcard/d.xml | grep -o '<node[^>]*EditText[^>]*>' | sed -E 's/.* text="([^"]*)".*/champ=[\1]/'; }
-          photo() { "$adb" exec-out screencap -p > s.png; convert s.png -resize 640x -quality 55 s.jpg; echo "PHOTO $1 $(base64 -w0 s.jpg)"; }
+          photo() { "$adb" exec-out screencap -p > s.png; "$RUNNER_TEMP/py/bin/python" -c 'from PIL import Image; i=Image.open("s.png").convert("RGB"); i.thumbnail((800,800)); i.save("s.jpg",quality=60)'; echo "PHOTO $1 $(base64 -w0 s.jpg)"; }
           "$adb" shell ime list -s
           for v in OLD NEW; do
             echo "=== $v"
