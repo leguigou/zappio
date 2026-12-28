@@ -79,6 +79,7 @@ de la télé ; avec le code tapé, il fait confiance au serveur.
 | `lib/services/search.dart` | Recherche unique : chaînes, vidéos et guide |
 | `lib/services/tracks.dart` | Langues et sous-titres |
 | `lib/services/device_link.dart` | Lien chiffré entre un téléphone et une télé |
+| `packages/flutter_vlc_player/` | Copie corrigée du lecteur VLC, voir son `README.md` |
 | `lib/tv/` | Interface de la télé, pilotée à la télécommande |
 | `lib/screens/shell.dart` | Onglets et navigation |
 | `lib/screens/player_panel.dart` | Page de lecture, plein écran et mini-lecteur |
