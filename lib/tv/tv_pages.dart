@@ -45,6 +45,7 @@ class TvLivePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final guide = GuideScope.of(context);
     final started = catalog.inProgress.take(_maxRail).toList();
+    final startedPosters = catalog.usesPosters(started.map(SingleVideo.new));
     final favorites = catalog.favoriteChannels();
     final airing = [
       for (final channel in AvailabilityScope.of(
@@ -84,11 +85,12 @@ class TvLivePage extends StatelessWidget {
         if (started.isNotEmpty)
           TvRail(
             title: 'Reprendre',
-            height: TvVideoCard.heightOf(poster: false),
+            height: TvVideoCard.heightOf(poster: startedPosters),
             keys: [for (final video in started) video.key],
             itemBuilder: (index) => TvVideoCard(
               item: SingleVideo(started[index]),
               catalog: catalog,
+              poster: startedPosters,
               resume: true,
               onTap: () => onPlay(started[index]),
             ),
@@ -544,7 +546,27 @@ class TvVideosPage extends StatelessWidget {
         if (index == 0) {
           return Padding(
             padding: EdgeInsets.only(left: tvMargin.left),
-            child: const TvTitle('Vidéos'),
+            child: Row(
+              spacing: 24,
+              children: [
+                const TvTitle('Vidéos'),
+                if (catalog.library.shelves.length > 1)
+                  TvPill(
+                    icon: Icons.grid_view,
+                    text: 'Tout voir',
+                    onTap: () => onOpen(
+                      (_) => TvShelfPage(
+                        title: 'Toutes les vidéos',
+                        items: () =>
+                            catalog.library.itemsOf(catalog.library.videos),
+                        catalog: catalog,
+                        onPlay: onPlay,
+                        onOpen: onOpen,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           );
         }
         final (name, all) = rails[index - 1];

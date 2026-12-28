@@ -864,6 +864,26 @@ void main() {
         .aspectRatio;
     expect([ratio('F1'), ratio('F3')], [2 / 3, 2 / 3]);
     expect(ratio('V1'), 16 / 9);
+
+    // Une vidéo commencée garde aussi son affiche en hauteur.
+    final film = catalog.library.videos.first;
+    await catalog.saveDuration(film, const Duration(minutes: 90));
+    await catalog.savePosition(film, const Duration(minutes: 30));
+    await settle(tester);
+    expect(find.text('Reprendre'), findsOneWidget);
+    expect(tester.widget<VideoCard>(find.byType(VideoCard).first).resume, true);
+    expect(tester.widget<VideoCard>(find.byType(VideoCard).first).poster, true);
+
+    // Toutes les catégories d'un seul tenant.
+    await tap(tester, find.widgetWithText(PillChip, 'Tout'));
+    expect(find.text('Toutes les vidéos'), findsOneWidget);
+    expect(find.text('4 vidéos'), findsOneWidget);
+    for (final name in ['F1', 'F2', 'F3', 'V1']) {
+      expect(find.text(name).hitTestable(), findsOneWidget);
+    }
+    await tap(tester, find.byTooltip('Retour').hitTestable());
+    await catalog.savePosition(film, null);
+    await settle(tester);
     await tap(tester, find.widgetWithText(PillChip, 'Films'));
     final tops = {
       for (final name in ['F1', 'F2', 'F3'])
