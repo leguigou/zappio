@@ -191,6 +191,13 @@ class _VideoSurfaceState extends State<_VideoSurface> {
     });
   }
 
+  /// Une vidéo se met en pause et reprend. Un direct, lui, continue : on montre
+  /// ou cache seulement les commandes.
+  void _tapVideo() {
+    if (session.isVideo && !session.isFinished) return session.togglePlay();
+    _toggleControls();
+  }
+
   void _toggleControls() {
     setState(() => _showControls = !_showControls);
     _keepControls();
@@ -267,7 +274,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
               behavior: HitTestBehavior.opaque,
               onTap: mini
                   ? () => session.setMode(PlayerMode.expanded)
-                  : _toggleControls,
+                  : _tapVideo,
               onVerticalDragStart: mini ? null : _startVolumeDrag,
               onVerticalDragUpdate: mini ? null : _updateVolumeDrag,
               onVerticalDragEnd: mini ? null : (_) => _endVolumeDrag(),

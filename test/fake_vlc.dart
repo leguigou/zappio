@@ -10,6 +10,9 @@ class FakeVlc extends VlcPlayerPlatform {
   final opened = <({String uri, List<String> options})>[];
   final disposed = <int>[];
   final volumes = <int>[];
+
+  /// Pauses et reprises demandées, dans l'ordre.
+  final commands = <String>[];
   final _events = <int, StreamController<VlcMediaEvent>>{};
   int _nextId = 0;
 
@@ -94,10 +97,10 @@ class FakeVlc extends VlcPlayerPlatform {
       subtitleTrack = spuTrackNumber;
 
   @override
-  Future<void> play(int viewId) async {}
+  Future<void> play(int viewId) async => commands.add('play');
 
   @override
-  Future<void> pause(int viewId) async {}
+  Future<void> pause(int viewId) async => commands.add('pause');
 
   @override
   Future<void> setPlaybackSpeed(int viewId, double speed) async {}

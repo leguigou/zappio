@@ -66,6 +66,7 @@ void main() {
 
   setUp(() async {
     vlc.opened.clear();
+    vlc.commands.clear();
     vlc.disposed.clear();
     vlc.volumes.clear();
     SharedPreferences.setMockInitialValues({});
@@ -649,6 +650,7 @@ void main() {
     await tester.tapAt(const Offset(200, 112));
     await settle(tester);
     expect(controls, findsOneWidget);
+    expect(vlc.commands, isEmpty, reason: 'une chaîne ne se met pas en pause');
     await wait(1500);
     await tap(tester, find.byTooltip('Couper le son'));
     await wait(1500);
@@ -1141,5 +1143,43 @@ void main() {
     expect(link.count, 0);
     expect(tester.takeException(), isNull);
     link.dispose();
+  });
+
+  testWidgets('toucher une vidéo la met en pause, puis la reprend', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => catalog.importFile(
+        'films.m3u',
+        utf8.encode(
+          '#EXTM3U\n#EXTINF:-1 group-title="Films",F1\n'
+          'https://v.invalid/F1.mp4\n',
+        ),
+      ),
+    );
+    await start(tester);
+    await tap(tester, find.text('Vidéos'));
+    await tap(tester, find.text('F1').last);
+    await tap(tester, find.text('Regarder'));
+    const film = Duration(minutes: 40), image = Offset(200, 60);
+    vlc.emit(VlcMediaEventType.playing, isPlaying: true, duration: film);
+    await settle(tester);
+    // Même quand les commandes sont cachées.
+    await tester.pump(const Duration(seconds: 4));
+    await settle(tester);
+    expect(find.byTooltip('Plein écran'), findsNothing);
+
+    await tester.tapAt(image);
+    expect(vlc.commands, ['pause']);
+    vlc.emit(VlcMediaEventType.paused);
+    await settle(tester);
+    expect(find.byTooltip('Lecture'), findsOneWidget);
+
+    await tester.tapAt(image);
+    expect(vlc.commands, ['pause', 'play']);
+    vlc.emit(VlcMediaEventType.playing, isPlaying: true, duration: film);
+    await settle(tester);
+    expect(find.byTooltip('Pause'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
