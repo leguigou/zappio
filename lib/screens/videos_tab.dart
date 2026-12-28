@@ -739,6 +739,9 @@ class _ShowPageState extends State<_ShowPage> {
         for (final episode in show.episodes)
           if (episode.season == season) episode,
       ];
+      final poster = _catalog.usesPosters([
+        for (final episode in episodes) SingleVideo(episode.video),
+      ]);
       // Une série n'a pas de clé à elle : son premier épisode la représente.
       final first = show.episodes.first.video;
       return CustomScrollView(
@@ -798,6 +801,7 @@ class _ShowPageState extends State<_ShowPage> {
             itemBuilder: (_, index) => VideoRow(
               video: episodes[index].video,
               catalog: _catalog,
+              poster: poster,
               onTap: () => widget.onPlay(episodes[index].video),
             ),
           ),

@@ -980,6 +980,10 @@ class _MoreVideos extends StatelessWidget {
             ],
           );
     if (videos.isEmpty) return const SizedBox.shrink();
+    // Le même format que ce rayon dans l'onglet Vidéos.
+    final poster = catalog.usesPosters(
+      show == null ? shelf!.items : videos.map(SingleVideo.new),
+    );
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 20),
       itemCount: videos.length + 1,
@@ -997,6 +1001,7 @@ class _MoreVideos extends StatelessWidget {
           : VideoRow(
               video: videos[index - 1],
               catalog: catalog,
+              poster: poster,
               active: videos[index - 1].key == video.key,
               onTap: () => session.open(videos[index - 1]),
             ),

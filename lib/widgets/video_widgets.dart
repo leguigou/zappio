@@ -322,12 +322,16 @@ class VideoRow extends StatelessWidget {
     required this.video,
     required this.catalog,
     required this.onTap,
+    this.poster = false,
     this.active = false,
   });
 
   final Channel video;
   final Catalog catalog;
   final VoidCallback onTap;
+
+  /// L'image est une affiche, en hauteur. Le même pour toute la liste.
+  final bool poster;
   final bool active;
 
   @override
@@ -358,13 +362,13 @@ class VideoRow extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: SizedBox(
-                    width: 112,
-                    height: 63,
+                    width: poster ? 64 : 112,
+                    height: poster ? 96 : 63,
                     child: VideoImage(
                       url: video.logo,
                       name: title,
                       catalog: catalog,
-                      size: 112,
+                      size: poster ? 96 : 112,
                     ),
                   ),
                 ),

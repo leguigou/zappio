@@ -872,6 +872,18 @@ void main() {
     expect(find.text('Regarder').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    // Sous le lecteur, la liste suit le même format, sans bandes sur les côtés.
+    await tap(tester, find.text('Regarder'));
+    Size thumbnail(String name) => tester.getSize(
+      find.descendant(
+        of: find.widgetWithText(VideoRow, name),
+        matching: find.byType(VideoImage),
+      ),
+    );
+    expect(thumbnail('F2').aspectRatio, 2 / 3);
+    expect(thumbnail('F3'), thumbnail('F2'));
+    expect(tester.takeException(), isNull);
+
     // Retenu au prochain lancement.
     final again = Catalog(
       PlaylistRepository(

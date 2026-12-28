@@ -810,6 +810,9 @@ class _TvItemPageState extends State<TvItemPage> {
       for (final episode in show.episodes)
         if (episode.season == season) episode,
     ];
+    final poster = _catalog.usesPosters([
+      for (final episode in episodes) SingleVideo(episode.video),
+    ]);
     return ListView(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 24),
       children: [
@@ -857,6 +860,7 @@ class _TvItemPageState extends State<TvItemPage> {
                     child: VideoRow(
                       video: episode.video,
                       catalog: _catalog,
+                      poster: poster,
                       onTap: () {},
                     ),
                   ),
