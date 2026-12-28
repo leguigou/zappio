@@ -268,6 +268,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('vidéos : tout voir d’un seul tenant', (tester) async {
+    await start(tester);
+    await press(tester, [down, down, ok, right, up]);
+    expect(focused(), 'Tout voir');
+    await press(tester, [ok]);
+    expect(find.text('Toutes les vidéos'), findsOneWidget);
+    expect(
+      find.byType(TvVideoCard),
+      findsNWidgets(catalog.library.itemsOf(catalog.library.videos).length),
+    );
+    await back(tester);
+    expect(focused(), 'Tout voir');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('série : choisir un épisode', (tester) async {
     await start(tester);
     await press(tester, [down, down, ok, right, down, ok]);

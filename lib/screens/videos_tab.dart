@@ -261,6 +261,7 @@ class _HomePage extends _Page {
   Widget buildPage(BuildContext context) {
     final shelves = library.shelves;
     final started = catalog.inProgress;
+    final startedPosters = catalog.usesPosters(started.map(SingleVideo.new));
     final favorites = library.itemsOf(catalog.favoriteVideos);
     return SafeArea(
       bottom: false,
@@ -284,12 +285,23 @@ class _HomePage extends _Page {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: shelves.length,
+                  itemCount: shelves.length + 1,
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, index) => PillChip(
-                    onTap: () => openShelf(context, shelves[index]),
-                    child: Text(shelves[index].name),
-                  ),
+                  itemBuilder: (_, index) => index == 0
+                      ? PillChip(
+                          onTap: () => VideosTab.openItems(
+                            context,
+                            catalog,
+                            onPlay,
+                            title: 'Toutes les vidéos',
+                            items: () => library.itemsOf(library.videos),
+                          ),
+                          child: const Text('Tout'),
+                        )
+                      : PillChip(
+                          onTap: () => openShelf(context, shelves[index - 1]),
+                          child: Text(shelves[index - 1].name),
+                        ),
                 ),
               ),
             ),
@@ -302,7 +314,8 @@ class _HomePage extends _Page {
                     VideoCard(
                       item: SingleVideo(video),
                       catalog: catalog,
-                      width: 232,
+                      width: startedPosters ? 140 : 232,
+                      poster: startedPosters,
                       resume: true,
                       onTap: () => onPlay(video),
                     ),
