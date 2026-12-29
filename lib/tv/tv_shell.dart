@@ -95,7 +95,10 @@ class _TvShellState extends State<TvShell> {
         _link?.start();
       },
       // La touche Accueil de la télécommande ne doit pas laisser le son.
-      onHide: _closePlayer,
+      onHide: () {
+        _closePlayer();
+        _link?.start();
+      },
     );
     widget.updates.check().ignore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -191,6 +194,8 @@ class _TvShellState extends State<TvShell> {
   void _closePlayer() {
     if (_session.channel == null) return;
     _session.close();
+    // Le téléphone prend peut-être la suite.
+    _link?.start();
     _restore(_beforePlayer);
   }
 

@@ -23,8 +23,8 @@ Un seul service (une image, un conteneur) qui sert deux choses :
 4. Le lien entre un téléphone et une télé
      POST   /sync/start  → la télé reçoit un code à 6 chiffres et un jeton
      POST   /sync/claim  → le téléphone échange le code contre son jeton
-     POST   /sync/<id>   → le téléphone envoie ses données, déjà chiffrées
-     GET    /sync/<id>   → la télé les relève
+     POST   /sync/<id>   → chacun envoie ses données à l'autre, déjà chiffrées
+     GET    /sync/<id>   → chacun relève celles de l'autre
      DELETE /sync/<id>   → l'un ou l'autre rompt le lien
      GET    /connexion   → page du QR code, si Zappio ne s'est pas ouvert seul
      GET    /.well-known/assetlinks.json → autorise Zappio à ouvrir ce QR code
@@ -1037,15 +1037,30 @@ class Handler(BaseHTTPRequestHandler):
             found = self.sync_link(link, "phone")
             if found:
                 found.update(version=found["version"] + 1, data=data)
+                answer = {"version": found["version"], "back": found.get("back", 0)}
+            else:
+                found = self.sync_link(link, "tv")
+                if found:
+                    found.update(back=found.get("back", 0) + 1, backData=data)
+                    answer = {"version": found["back"]}
+            if found:
                 save_json(sync_path(link), found)
         if not found:
             self.reply(404, {"error": "lien rompu"})
             return
-        self.reply(200, {"version": found["version"]})
+        self.reply(200, answer)
 
     def sync_pull(self, link, query):
         with LOCK:
             found = self.sync_link(link, "tv")
+            if found:
+                # « back » dit aux applications que ce serveur sait renvoyer
+                # au téléphone ce que fait la télé.
+                answer = {"version": found["version"], "data": found["data"], "back": found.get("back", 0)}
+            else:
+                found = self.sync_link(link, "phone")
+                if found:
+                    answer = {"version": found.get("back", 0), "data": found.get("backData")}
             if found:
                 # Encore utilisé : à garder.
                 os.utime(sync_path(link))
@@ -1058,8 +1073,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "lien rompu"})
         else:
             since = (parse_qs(query).get("since") or ["0"])[0]
-            fresh = str(found["version"]) != since
-            self.reply(200, {"version": found["version"], "data": found["data"] if fresh else None})
+            if str(answer["version"]) == since:
+                answer["data"] = None
+            self.reply(200, answer)
 
     def login(self):
         ip = self.client_ip()

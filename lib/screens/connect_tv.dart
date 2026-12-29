@@ -127,8 +127,9 @@ class _ConnectDialogState extends State<_ConnectDialog> {
               ),
             const Text(
               'Elle recevra les adresses de vos sources (identifiants '
-              'compris), vos favoris et vos vidéos commencées. Les playlists '
-              'importées depuis un fichier restent sur ce téléphone.',
+              'compris), vos favoris et vos vidéos commencées. Ceux de la '
+              'télé arriveront aussi ici. Les playlists importées depuis un '
+              'fichier restent sur ce téléphone.',
               style: TextStyle(fontSize: 14, color: ZColors.muted),
             ),
             if (_error case final error?)
