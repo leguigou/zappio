@@ -119,14 +119,19 @@ class DepotTest(unittest.TestCase):
         link, tv, phone, code = self.pair()
         # Le code ne sert qu'une fois.
         self.assertEqual(self.sync("claim", {"code": code})[0], 404)
-        self.assertEqual(self.sync(link, token=tv), (200, {"version": 0, "data": None}))
-        self.assertEqual(self.sync(link, {"data": "secret"}, phone), (200, {"version": 1}))
-        self.assertEqual(self.sync(f"{link}?since=0", token=tv)[1], {"version": 1, "data": "secret"})
-        self.assertEqual(self.sync(f"{link}?since=1", token=tv)[1], {"version": 1, "data": None})
-        # Chacun son rôle, et rien sans jeton.
-        for token in ("", "faux", phone):
+        self.assertEqual(self.sync(link, token=tv), (200, {"version": 0, "data": None, "back": 0}))
+        self.assertEqual(self.sync(link, {"data": "secret"}, phone), (200, {"version": 1, "back": 0}))
+        self.assertEqual(self.sync(f"{link}?since=0", token=tv)[1], {"version": 1, "data": "secret", "back": 0})
+        self.assertEqual(self.sync(f"{link}?since=1", token=tv)[1], {"version": 1, "data": None, "back": 0})
+        # Dans l'autre sens, sans toucher à ce que le téléphone a envoyé.
+        self.assertEqual(self.sync(link, token=phone), (200, {"version": 0, "data": None}))
+        self.assertEqual(self.sync(link, {"data": "retour"}, tv), (200, {"version": 1}))
+        self.assertEqual(self.sync(f"{link}?since=0", token=phone)[1], {"version": 1, "data": "retour"})
+        self.assertEqual(self.sync(f"{link}?since=1", token=phone)[1], {"version": 1, "data": None})
+        self.assertEqual(self.sync(link, token=tv)[1], {"version": 1, "data": "secret", "back": 1})
+        # Rien sans jeton.
+        for token in ("", "faux"):
             self.assertEqual(self.sync(link, token=token)[0], 404)
-        for token in ("", "faux", tv):
             self.assertEqual(self.sync(link, {"data": "x"}, token)[0], 404)
         self.assertEqual(self.sync(link, method="DELETE")[0], 404)
         # Aucun jeton n'est gardé en clair.

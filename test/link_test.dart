@@ -179,6 +179,65 @@ void main() {
       'Chaine tele.invalid',
     ]);
 
+    // Ce qui est fait sur la télé revient, sauf ses sources.
+    for (var i = 0; mine.positionOf(film)?.inMinutes != 40; i++) {
+      if (i > 50) fail('La position n’est pas revenue');
+      await its.savePosition(film, const Duration(minutes: 40));
+      tv.start();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await phone.send();
+    }
+    expect([for (final s in mine.sources) '${s.url}'], [a, b]);
+    // Le favori de la télé, dont le téléphone n'a pas la source, l'attend.
+    expect(mine.shared.favorites, contains('https://tele.invalid/live.m3u8'));
+
+    // Retiré sur la télé, puis sur le téléphone : ne revient pas.
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        tv.start();
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        await phone.send();
+      }
+    }
+
+    await its.toggleFavorite(its.favoriteChannels().first);
+    await settle();
+    expect(mine.favoriteChannels(), isEmpty);
+    await mine.toggleFavorite(mine.channels.first);
+    await settle();
+    // Dans l'ordre du téléphone.
+    expect(its.favoriteChannels().map((c) => c.name), [
+      'Chaine tele.invalid',
+      'Chaine a.invalid',
+    ]);
+    await mine.toggleFavorite(mine.channels.first);
+    await its.savePosition(film, const Duration(minutes: 50));
+    await settle();
+    expect(its.favoriteChannels().map((c) => c.name), ['Chaine tele.invalid']);
+    expect(mine.favoriteChannels(), isEmpty);
+    expect(mine.positionOf(film), const Duration(minutes: 50));
+    // Terminé sur la télé.
+    await its.savePosition(film, null);
+    await its.addWatched(film);
+    await settle();
+    expect(mine.positionOf(film), isNull);
+    expect(mine.isWatched(film), isTrue);
+
+    // Plus rien à dire : les échanges s'arrêtent là.
+    final stored = Directory('${directory.path}/data/sync')
+        .listSync()
+        .whereType<File>()
+        .map((file) => jsonDecode(file.readAsStringSync()) as Map)
+        .firstWhere((link) => link['backData'] != null);
+    await settle();
+    final after = Directory('${directory.path}/data/sync')
+        .listSync()
+        .whereType<File>()
+        .map((file) => jsonDecode(file.readAsStringSync()) as Map)
+        .firstWhere((link) => link['backData'] != null);
+    expect(after['version'], stored['version']);
+    expect(after['back'], stored['back']);
+
     await phone.disconnect();
     tv.start();
     await until(() => !tv.isLinked);
@@ -245,6 +304,229 @@ void main() {
       expect(tv.isLinked, isTrue);
     },
   );
+
+  test('lien d’avant les retours : rien ne recule ni ne se perd', () async {
+    final (mine, phonePreferences) = await device([a]);
+    final (its, tvPreferences) = await device([a]);
+    final film = mine.library.videos.first;
+    await mine.toggleFavorite(mine.channels.first);
+    await mine.savePosition(film, const Duration(minutes: 10));
+    var phone = PhoneLink(
+      catalog: mine,
+      preferences: phonePreferences,
+      client: http.Client(),
+      server: url,
+    );
+    var tv = TvLink(
+      catalog: its,
+      preferences: tvPreferences,
+      client: http.Client(),
+      server: url,
+    )..offer();
+    await until(() => tv.code != null);
+    await phone.connect(parseInvite(tv.invite!)!);
+    await until(() => tv.receivedAt != null);
+    phone.dispose();
+    tv.dispose();
+
+    // Ce qu'une version 0.10 aurait gardé.
+    final state = jsonDecode(tvPreferences.getString('link.phone')!) as Map
+      ..remove('journal')
+      ..remove('phone')
+      ..remove('sent');
+    await tvPreferences.setString('link.phone', jsonEncode(state));
+    final links = jsonDecode(phonePreferences.getString('link.tvs')!) as List;
+    (links.single as Map)
+      ..remove('private')
+      ..remove('reply')
+      ..remove('back');
+    await phonePreferences.setString('link.tvs', jsonEncode(links));
+    await phonePreferences.remove('link.journal');
+    // La télé a avancé le film, et le téléphone a retiré son favori.
+    await its.savePosition(film, const Duration(minutes: 33));
+    await mine.toggleFavorite(mine.channels.first);
+
+    phone = PhoneLink(
+      catalog: mine,
+      preferences: phonePreferences,
+      client: http.Client(),
+      server: url,
+    );
+    disposals.add(phone.dispose);
+    tv = TvLink(
+      catalog: its,
+      preferences: tvPreferences,
+      client: http.Client(),
+      server: url,
+    );
+    disposals.add(tv.dispose);
+    for (var i = 0; i < 4; i++) {
+      await phone.send();
+      tv.start();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    for (final catalog in [mine, its]) {
+      expect(catalog.positionOf(film), const Duration(minutes: 33));
+      expect(catalog.favoriteChannels(), isEmpty);
+    }
+  });
+
+  test('serveur pas encore à jour : la télé ne perd pas son lien', () async {
+    final (mine, phonePreferences) = await device([a]);
+    final (its, tvPreferences) = await device([a]);
+    // L'ancien serveur : il refuse la télé qui envoie et le téléphone qui lit.
+    final asked = <String>[];
+    String? sent;
+    late String key;
+    final old = MockClient((request) async {
+      final role = request.headers['X-Sync-Token'];
+      asked.add('$role ${request.method} ${request.url.pathSegments.last}');
+      final body = request.body.isEmpty
+          ? const <String, dynamic>{}
+          : jsonDecode(request.body) as Map<String, dynamic>;
+      http.Response reply(Object json) => http.Response(jsonEncode(json), 200);
+      switch (request.url.pathSegments.last) {
+        case 'start':
+          key = body['key'] as String;
+          return reply({
+            'id': 'lien',
+            'code': '123456',
+            'token': 'tele',
+            'expiresIn': 600,
+          });
+        case 'claim':
+          return reply({'id': 'lien', 'token': 'telephone', 'key': key});
+      }
+      if (request.method == 'POST' && role == 'telephone') {
+        sent = body['data'] as String;
+        return reply({'version': 1});
+      }
+      if (request.method == 'GET' && role == 'tele') {
+        return sent == null
+            ? http.Response('{"version": 0}', 202)
+            : reply({'version': 1, 'data': sent});
+      }
+      return http.Response('{"error": "lien rompu"}', 404);
+    });
+    final tv = TvLink(catalog: its, preferences: tvPreferences, client: old);
+    disposals.add(tv.dispose);
+    final phone = PhoneLink(
+      catalog: mine,
+      preferences: phonePreferences,
+      client: old,
+    );
+    disposals.add(phone.dispose);
+    tv.offer();
+    await until(() => tv.code != null);
+    await phone.connect(parseInvite(tv.invite!)!);
+    tv.start();
+    await until(() => tv.receivedAt != null);
+    await its.toggleFavorite(its.channels.first);
+    tv.start();
+    await phone.send();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(tv.isLinked, isTrue);
+    expect(tv.error, isNull);
+    expect(phone.count, 1);
+    expect(asked, isNot(contains('tele POST lien')));
+    expect(asked, isNot(contains('telephone GET lien')));
+  });
+
+  group('journal', () {
+    Set<String> same(String key) => {key};
+    DateTime at(int minute) => DateTime(2026, 1, 1, 12, minute);
+    SyncJournal copy(SyncJournal journal) => SyncJournal.fromJson(
+      jsonDecode(jsonEncode(journal.toJson())) as Map<String, dynamic>,
+    );
+
+    test('le dernier choix l’emporte, dans tous les ordres', () {
+      final phone = SyncJournal()
+        ..record(
+          const SharedData(favorites: ['x', 'y'], positions: {'film': 10}),
+          same,
+          at: at(0),
+        );
+      final tv = copy(phone)
+        ..record(
+          const SharedData(favorites: ['y'], positions: {'film': 20}),
+          same,
+          at: at(1),
+        );
+      phone.record(
+        const SharedData(favorites: ['x', 'y', 'z'], positions: {'film': 30}),
+        same,
+        at: at(2),
+      );
+      final a = copy(phone)..merge(tv), b = copy(tv)..merge(phone);
+      for (final merged in [a, b]) {
+        final data = merged.applyTo(const SharedData(), same);
+        expect(data.favorites.toSet(), {'y', 'z'});
+        expect(data.positions, {'film': 30});
+      }
+      // Un ancien envoi relu ne change plus rien.
+      expect(a.merge(tv), isFalse);
+    });
+
+    test('une horloge en retard ne fait pas perdre un choix', () {
+      final phone = SyncJournal()
+        ..record(const SharedData(favorites: ['x']), same, at: at(30));
+      final tv = copy(phone)..record(const SharedData(), same, at: at(0));
+      expect(phone.merge(tv), isTrue);
+      expect(phone.applyTo(const SharedData(), same).favorites, isEmpty);
+    });
+
+    test('une chaîne nommée autrement ici n’est ni retirée ni ajoutée', () {
+      final phone = SyncJournal()
+        ..record(
+          const SharedData(
+            favorites: ['M6.fr'],
+            groups: {
+              'A': ['M6.fr'],
+            },
+          ),
+          same,
+          at: at(0),
+        );
+      final sent = jsonEncode(phone.toJson());
+      Set<String> renamed(String key) => {key, if (key == 'M6.fr') 'groupe'};
+      const here = SharedData(
+        favorites: ['groupe'],
+        groups: {
+          'A': ['groupe'],
+        },
+      );
+      var tv = copy(phone)..record(here, renamed, at: at(1));
+      expect(jsonEncode(tv.toJson()), sent);
+      expect(tv.applyTo(here, renamed).favorites, ['groupe']);
+      expect(tv.applyTo(here, renamed).groups, {
+        'A': ['groupe'],
+      });
+      // Même quand la source qui l'expliquait a disparu.
+      tv = SyncJournal.fromJson(tv.toJson(withNames: true))
+        ..record(here, same, at: at(2));
+      expect(jsonEncode(tv.toJson()), sent);
+      // Retirée ici, puis remise : le téléphone reconnaît la sienne.
+      tv.record(const SharedData(), renamed, at: at(3));
+      expect(phone.merge(tv), isTrue);
+      expect(phone.applyTo(const SharedData(), same).favorites, isEmpty);
+      tv.record(here, renamed, at: at(4));
+      expect(phone.merge(tv), isTrue);
+      final back = phone.applyTo(const SharedData(), same);
+      expect(back.favorites, ['M6.fr']);
+      expect(back.groups, {
+        'A': ['M6.fr'],
+      });
+    });
+
+    test('un vieux retrait est oublié', () {
+      final journal = SyncJournal()
+        ..record(const SharedData(watched: ['x']), same, at: at(0))
+        ..record(const SharedData(), same, at: at(1));
+      expect(journal.toJson(), hasLength(1));
+      journal.record(const SharedData(), same, at: DateTime(2026, 9));
+      expect(journal.toJson(), isEmpty);
+    });
+  });
 
   test('adresses de QR code reconnues', () {
     final key = 'k' * 43;

@@ -103,36 +103,40 @@ Future<SecretKey> _secret(
   info: utf8.encode('zappio/lien/1'),
 );
 
-/// Chiffre [data] pour la télé dont [key] est la clé publique.
-Future<String> sealFor(String key, SharedData data) async {
-  final tv = _decode(key);
+/// Chiffre [data] pour l'appareil dont [key] est la clé publique.
+Future<String> sealFor(String key, Object data) async {
+  final other = _decode(key);
   final once = await _exchange.newKeyPair();
   final public = (await once.extractPublicKey()).bytes;
   final box = await _cipher.encrypt(
     gzip.encode(utf8.encode(jsonEncode(data))),
-    secretKey: await _secret(once, tv, salt: [...public, ...tv]),
+    secretKey: await _secret(once, other, salt: [...public, ...other]),
   );
   return _encode([...public, ...box.concatenation()]);
 }
 
-Future<SharedData> _unseal(String sealed, SimpleKeyPair own) async {
+/// Déchiffre ce qui a été envoyé à l'appareil dont [private] est la clé privée.
+Future<Map<String, dynamic>> _unseal(String sealed, String private) async {
+  final own = await _exchange.newKeyPairFromSeed(_decode(private));
   final bytes = _decode(sealed);
   final public = bytes.sublist(0, 32);
-  final tv = (await own.extractPublicKey()).bytes;
+  final me = (await own.extractPublicKey()).bytes;
   final clear = await _cipher.decrypt(
     SecretBox.fromConcatenation(
       bytes.sublist(32),
       nonceLength: _cipher.nonceLength,
       macLength: _cipher.macAlgorithm.macLength,
     ),
-    secretKey: await _secret(own, public, salt: [...public, ...tv]),
+    secretKey: await _secret(own, public, salt: [...public, ...me]),
   );
-  return SharedData.fromJson(
-    jsonDecode(utf8.decode(gzip.decode(clear))) as Map<String, dynamic>,
-  );
+  return jsonDecode(utf8.decode(gzip.decode(clear))) as Map<String, dynamic>;
 }
 
-/// Côté télé : montre un code, puis reçoit ce que le téléphone envoie.
+String _markOf(Object data) =>
+    '${hashes.sha256.convert(utf8.encode(jsonEncode(data)))}';
+
+/// Côté télé : montre un code, reçoit ce que le téléphone envoie, et lui renvoie
+/// ce qui a été fait ici. Les sources, elles, se gèrent sur le téléphone.
 class TvLink extends ChangeNotifier {
   TvLink({
     required this.catalog,
@@ -151,7 +155,8 @@ class TvLink extends ChangeNotifier {
   final SharedPreferences preferences;
   final _Server _server;
 
-  /// Le lien en place : identifiant, jeton, clé privée et dernier envoi reçu.
+  /// Le lien en place : identifiant, jeton, clé privée, clé du téléphone,
+  /// dernier envoi reçu et journal.
   Map<dynamic, dynamic>? _state;
 
   /// Le lien proposé, tant qu'aucun téléphone n'a donné le code.
@@ -183,7 +188,7 @@ class TvLink extends ChangeNotifier {
   String? get error => _error;
   String? _error;
 
-  /// Relève régulièrement les envois du téléphone.
+  /// Échange maintenant avec le téléphone, puis régulièrement.
   void start() => _schedule(Duration.zero);
 
   /// Propose un code, renouvelé quand il expire, jusqu'à [stopOffer].
@@ -277,16 +282,31 @@ class TvLink extends ChangeNotifier {
     await _receive(answer);
   }
 
+  SyncJournal? _readJournal() => switch (_state?['journal']) {
+    final Map<dynamic, dynamic> json => SyncJournal.fromJson(json.cast()),
+    _ => null,
+  };
+
   Future<void> _pull() async {
-    final state = _state!;
+    // Même sans réseau : la date d'un changement compte.
+    if (_readJournal() case final journal?) {
+      journal.record(catalog.shared, catalog.namesOf);
+      final json = journal.toJson(withNames: true);
+      if (jsonEncode(json) != jsonEncode(_state!['journal'])) {
+        await _save({..._state!, 'journal': json});
+      }
+    }
+    final state = _state;
+    if (state == null) return;
     try {
-      await _receive(
-        await _server.send(
-          'GET',
-          '${state['id']}?since=${state['version']}',
-          token: state['token'] as String,
-        ),
+      final answer = await _server.send(
+        'GET',
+        '${state['id']}?since=${state['version']}',
+        token: state['token'] as String,
       );
+      await _receive(answer);
+      // Un serveur plus ancien ne sait pas le faire.
+      if (answer.containsKey('back')) await _push();
     } on _Unlinked {
       await _save(null);
     }
@@ -295,10 +315,8 @@ class TvLink extends ChangeNotifier {
   Future<void> _receive(Map<String, dynamic> answer) async {
     final data = answer['data'], state = _state;
     if (data is! String || state == null) return;
-    final received = await _unseal(
-      data,
-      await _exchange.newKeyPairFromSeed(_decode(state['private'] as String)),
-    );
+    final json = await _unseal(data, state['private'] as String);
+    final received = SharedData.fromJson(json);
     final before = switch (state['data']) {
       final Map<dynamic, dynamic> json => SharedData.fromJson(json.cast()),
       // La playlist du premier lancement s'en va si le téléphone ne l'a plus.
@@ -306,14 +324,62 @@ class TvLink extends ChangeNotifier {
         sources: [(url: defaultPlaylist, label: '', enabled: true)],
       ),
     };
-    await catalog.applyShared(before, received);
+    // Absent si le téléphone a une version plus ancienne.
+    final theirs = switch (json['journal']) {
+      final Map<String, dynamic> journal => SyncJournal.fromJson(journal),
+      _ => null,
+    };
+    var journal = _readJournal();
+    if (journal == null || theirs == null) {
+      await catalog.applyShared(before, received);
+      // Le reste, propre à cette télé, est noté comme fait maintenant.
+      journal = theirs?..record(catalog.shared, catalog.namesOf);
+    } else {
+      final now = catalog.shared.copyWith(sources: before.sources);
+      journal.record(now, catalog.namesOf);
+      journal.merge(theirs);
+      final after = journal.applyTo(now, catalog.namesOf);
+      // L'ordre des favoris se choisit sur le téléphone.
+      final wanted = after.favorites.toSet();
+      final sorted = <String>{
+        for (final key in received.favorites)
+          ...catalog.namesOf(key).where(wanted.contains).take(1),
+        ...wanted,
+      };
+      final updated = after.copyWith(
+        sources: received.sources,
+        favorites: [...sorted],
+      );
+      if (jsonEncode(updated) != jsonEncode(now)) {
+        await catalog.applyShared(now, updated);
+      }
+    }
     if (_state != state) return;
     await _save({
       ...state,
       'version': answer['version'],
       'date': DateTime.now().millisecondsSinceEpoch,
       'data': received.toJson(),
+      'journal': journal?.toJson(withNames: true),
+      // La première clé reçue reste : personne ne peut s'y substituer.
+      'phone': state['phone'] ?? json['reply'],
     });
+  }
+
+  /// Renvoie au téléphone ce qui a changé ici.
+  Future<void> _push() async {
+    final state = _state, journal = _readJournal();
+    if (state == null || journal == null || state['phone'] == null) return;
+    final data = {'journal': journal.toJson()};
+    final mark = _markOf(data);
+    if (state['sent'] == mark) return;
+    await _server.send(
+      'POST',
+      state['id'] as String,
+      token: state['token'] as String,
+      body: {'data': await sealFor(state['phone'] as String, data)},
+    );
+    if (_state == state) await _save({...state, 'sent': mark});
   }
 
   Future<void> _save(Map<dynamic, dynamic>? state) async {
@@ -354,7 +420,8 @@ Future<void> _forget(_Server server, Map<dynamic, dynamic> link) async {
   }
 }
 
-/// Côté téléphone : envoie sources, favoris et vidéos commencées aux télés.
+/// Côté téléphone : envoie sources, favoris et vidéos commencées aux télés, et
+/// reprend ce qui a été fait sur elles.
 class PhoneLink extends ChangeNotifier {
   PhoneLink({
     required this.catalog,
@@ -368,6 +435,11 @@ class PhoneLink extends ChangeNotifier {
   }
 
   static const _key = 'link.tvs';
+  static const _journalKey = 'link.journal';
+  static const _pullDelay = Duration(minutes: 1);
+
+  /// Un serveur trop ancien pour les retours est redemandé après ce délai.
+  static const _probeDelay = Duration(minutes: 10);
 
   final Catalog catalog;
   final SharedPreferences preferences;
@@ -377,6 +449,10 @@ class PhoneLink extends ChangeNotifier {
   final _Server _server;
   late List<Map<dynamic, dynamic>> _links;
   Timer? _timer;
+
+  /// Relève les télés tant que l'application est à l'écran.
+  Timer? _poll;
+  DateTime? _probed;
   Future<void>? _sending;
   bool _failed = false;
   bool _disposed = false;
@@ -390,6 +466,25 @@ class PhoneLink extends ChangeNotifier {
   void _onChange() {
     if (_links.isEmpty || _disposed) return;
     _timer ??= Timer(delay, () => unawaited(send()));
+  }
+
+  /// L'application est à l'écran : échange maintenant, puis régulièrement.
+  void start() {
+    _poll?.cancel();
+    _poll = Timer.periodic(_pullDelay, (_) => unawaited(send()));
+    unawaited(send());
+  }
+
+  /// L'application quitte l'écran : un dernier échange, car la télé prend
+  /// souvent la suite.
+  void pause() {
+    stop();
+    unawaited(send());
+  }
+
+  void stop() {
+    _poll?.cancel();
+    _poll = null;
   }
 
   /// Donne à la télé qui affiche [invite] accès aux données de ce téléphone.
@@ -422,7 +517,7 @@ class PhoneLink extends ChangeNotifier {
     }
   }
 
-  /// Envoie ce qui a changé. Un seul envoi à la fois.
+  /// Échange ce qui a changé. Un seul échange à la fois.
   Future<void> send() async {
     _timer?.cancel();
     _timer = null;
@@ -438,20 +533,96 @@ class PhoneLink extends ChangeNotifier {
     }
   }
 
-  Future<void> _send() async {
-    final data = catalog.shared;
-    final mark = '${hashes.sha256.convert(utf8.encode(jsonEncode(data)))}';
-    var failed = false;
+  /// Reprend ce qui a été fait sur les télés. Renvoie `false` en cas d'échec.
+  Future<bool> _receive(SyncJournal journal) async {
+    var complete = true;
     for (final link in [..._links]) {
-      if (link['sent'] == mark) continue;
+      // Connu une fois que le serveur a dit savoir le faire.
+      if (link['back'] == null) continue;
       try {
-        await _server.send(
+        final answer = await _server.send(
+          'GET',
+          '${link['id']}?since=${link['back']}',
+          token: link['token'] as String,
+        );
+        if (answer['data'] case final String data) {
+          final json = await _unseal(data, link['private'] as String);
+          final now = catalog.shared;
+          journal.record(now, catalog.namesOf);
+          if (journal.merge(
+            SyncJournal.fromJson(json['journal'] as Map<String, dynamic>),
+          )) {
+            await catalog.applyShared(
+              now,
+              journal.applyTo(now, catalog.namesOf),
+            );
+          }
+        }
+        link['back'] = answer['version'];
+      } on _Unlinked {
+        // L'envoi qui suit dira si le lien est vraiment rompu.
+        link['back'] = null;
+        _probed = null;
+      } on LinkException catch (e) {
+        debugPrint('Retour de la télé : $e');
+        complete = false;
+      } on Object catch (e) {
+        debugPrint('Retour de la télé illisible : $e');
+        complete = false;
+      }
+    }
+    return complete;
+  }
+
+  Future<void> _saveJournal(SyncJournal journal) => preferences.setString(
+    _journalKey,
+    jsonEncode(journal.toJson(withNames: true)),
+  );
+
+  Future<void> _send() async {
+    // Au démarrage, les sources ne sont pas encore lues : la télé croirait
+    // qu'elles ont été supprimées.
+    if (catalog.loading && catalog.sources.isEmpty) {
+      _onChange();
+      return;
+    }
+    final journal = SyncJournal.fromJson(
+      jsonDecode(preferences.getString(_journalKey) ?? '{}')
+          as Map<String, dynamic>,
+    )..record(catalog.shared, catalog.namesOf);
+    // Même sans réseau : la date d'un changement compte.
+    await _saveJournal(journal);
+    var failed = !await _receive(journal);
+    final shared = catalog.shared;
+    journal.record(shared, catalog.namesOf);
+    await _saveJournal(journal);
+    final data = {...shared.toJson(), 'journal': journal.toJson()};
+    final mark = _markOf(data);
+    final now = DateTime.now();
+    final probing = _probed == null || now.difference(_probed!) > _probeDelay;
+    if (probing) _probed = now;
+    for (final link in [..._links]) {
+      if (link['sent'] == mark && (link['back'] != null || !probing)) continue;
+      if (link['private'] == null) {
+        final pair = await _exchange.newKeyPair();
+        link['private'] = _encode(await pair.extractPrivateKeyBytes());
+        link['reply'] = _encode((await pair.extractPublicKey()).bytes);
+      }
+      try {
+        final answer = await _server.send(
           'POST',
           link['id'] as String,
           token: link['token'] as String,
-          body: {'data': await sealFor(link['key'] as String, data)},
+          body: {
+            'data': await sealFor(link['key'] as String, {
+              ...data,
+              // De quoi chiffrer la réponse.
+              'reply': link['reply'],
+            }),
+          },
         );
         link['sent'] = mark;
+        if (answer.containsKey('back')) link['back'] ??= 0;
       } on _Unlinked {
         _links.remove(link);
       } on LinkException catch (e) {
@@ -478,6 +649,7 @@ class PhoneLink extends ChangeNotifier {
     _links = [];
     _failed = false;
     await _save();
+    await preferences.remove(_journalKey);
     for (final link in links) {
       await _forget(_server, link);
     }
@@ -487,6 +659,7 @@ class PhoneLink extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    stop();
     catalog.removeListener(_onChange);
     super.dispose();
   }

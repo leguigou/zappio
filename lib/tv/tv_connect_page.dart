@@ -104,8 +104,8 @@ class _TvConnectPageState extends State<TvConnectPage> {
             link.receivedAt == null
                 ? 'Réception de vos sources et de vos favoris…'
                 : 'Vos sources, vos favoris et vos vidéos commencées sont sur '
-                      'cette télé. Elle suivra les changements faits sur le '
-                      'téléphone.',
+                      'cette télé. Favoris et vidéos se suivront ensuite sur '
+                      'les deux appareils.',
             style: const TextStyle(fontSize: 18),
           )
         else ...[

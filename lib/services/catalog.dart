@@ -289,7 +289,7 @@ class Catalog extends ChangeNotifier {
     await _rebuild();
   });
 
-  /// Ce que le téléphone transmet à la télé.
+  /// Ce que le téléphone et la télé partagent.
   SharedData get shared => SharedData(
     sources: [
       for (final source in _sources)
@@ -319,44 +319,66 @@ class Catalog extends ChangeNotifier {
       ..addAll(merged.map((k, v) => MapEntry(k, Duration(seconds: v))));
   }
 
-  /// Applique ce qui a changé sur le téléphone entre [before] et [after], sans
-  /// toucher à ce qui n'a été fait que sur cette télé.
-  Future<void> applyShared(SharedData before, SharedData after) =>
-      _exclusive(() async {
-        final changed = await _mergeSources(before.sources, after.sources);
-        void merge(List<String> mine, List<String> before, List<String> after) {
-          final merged = mergeLists(mine, before, after);
-          mine
-            ..clear()
-            ..addAll(merged);
-        }
+  /// Les noms possibles d'un favori ici. Voir [NamesOf].
+  Set<String> namesOf(String key) => {
+    key,
+    if (_byKey[key] case final channel?) ...[
+      channel.key,
+      _favoriteKey(channel),
+    ],
+  };
 
-        merge(_favorites, before.favorites, after.favorites);
-        merge(_watched, before.watched, after.watched);
-        for (final name in {...before.groups.keys, ...after.groups.keys}) {
-          final merged = mergeLists(
-            [...?_groups[name]],
-            [...?before.groups[name]],
-            [...?after.groups[name]],
-          );
-          merged.isEmpty && !after.groups.containsKey(name)
-              ? _groups.remove(name)
-              : _groups[name] = merged.toSet();
-        }
-        _merge(_positions, before.positions, after.positions);
-        _merge(_durations, before.durations, after.durations);
-        await _repository.saveFavorites(_favorites);
-        await _repository.saveGroups(_groups);
-        await _repository.saveWatched(_watched);
-        await _repository.savePositions(_positions);
-        await _repository.saveDurations(_durations);
-        if (changed) {
-          await _rebuild();
-        } else if (_playlist case final playlist?) {
-          _sort(playlist.channels);
-          _applyFilters();
-        }
+  /// Applique ce qui a changé sur l'autre appareil entre [before] et [after],
+  /// sans toucher à ce qui n'a été fait que sur celui-ci.
+  Future<void> applyShared(SharedData before, SharedData after) async {
+    if (!listEquals(before.sources, after.sources)) {
+      return _exclusive(() async {
+        final changed = await _mergeSources(before.sources, after.sources);
+        await _mergeShared(before, after);
+        if (changed) await _rebuild();
       });
+    }
+    // Sans source à relire, rien à attendre ni à montrer.
+    await _mergeShared(before, after);
+  }
+
+  Future<void> _mergeShared(SharedData before, SharedData after) async {
+    void merge(List<String> mine, List<String> before, List<String> after) {
+      final merged = mergeLists(mine, before, after);
+      mine
+        ..clear()
+        ..addAll(merged);
+    }
+
+    merge(_favorites, before.favorites, after.favorites);
+    merge(_watched, before.watched, after.watched);
+    for (final name in {...before.groups.keys, ...after.groups.keys}) {
+      final merged = mergeLists(
+        [...?_groups[name]],
+        [...?before.groups[name]],
+        [...?after.groups[name]],
+      );
+      merged.isEmpty && !after.groups.containsKey(name)
+          ? _groups.remove(name)
+          : _groups[name] = merged.toSet();
+    }
+    _merge(_positions, before.positions, after.positions);
+    _merge(_durations, before.durations, after.durations);
+    // Trier des milliers de chaînes prend du temps : seulement s'il le faut.
+    if (_playlist case final playlist?
+        when !listEquals(before.favorites, after.favorites) ||
+            '${before.groups}' != '${after.groups}' ||
+            !mapEquals(before.durations, after.durations)) {
+      _sort(playlist.channels);
+      _applyFilters();
+    }
+    notifyListeners();
+    await _repository.saveFavorites(_favorites);
+    await _repository.saveGroups(_groups);
+    await _repository.saveWatched(_watched);
+    await _repository.savePositions(_positions);
+    await _repository.saveDurations(_durations);
+  }
 
   /// Renvoie `true` si les chaînes sont à relire.
   Future<bool> _mergeSources(

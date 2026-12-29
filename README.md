@@ -54,9 +54,12 @@ il faut désinstaller l'ancien avant d'installer le nouveau.
 
 La télé affiche un QR code et un code à six chiffres (10 minutes, un seul usage).
 Le téléphone envoie ensuite ses sources, favoris et vidéos commencées à chaque
-changement ; la télé les relève toutes les minutes. L'envoi ne va que dans ce sens.
+changement ; la télé les relève toutes les minutes. Elle renvoie en retour les favoris,
+groupes et vidéos commencées, que le téléphone relève quand l'application est ouverte.
+Un journal date chaque choix : le plus récent l'emporte. Les sources, elles, ne vont que
+du téléphone vers la télé.
 
-Les données sont chiffrées pour la télé : le serveur (`/sync/` dans
+Les données sont chiffrées pour l'appareil qui les reçoit : le serveur (`/sync/` dans
 `server/app.py`) ne peut pas les lire. Il doit être redéployé avant la première
 version de l'application qui s'en sert. Avec le QR code, le téléphone vérifie la clé
 de la télé ; avec le code tapé, il fait confiance au serveur.

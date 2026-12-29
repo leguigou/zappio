@@ -224,7 +224,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? 'Y retrouver sources, favoris et vidéos commencées'
               : link.hasFailed
               ? 'Le dernier envoi a échoué, il sera retenté'
-              : 'Elle suit vos sources, favoris et vidéos commencées',
+              : 'Favoris et vidéos commencées se suivent dans les deux sens',
           onTap: () => link.count == 0
               ? connectTv(context, link)
               : showTvs(context, link),
@@ -263,8 +263,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Déconnecter le téléphone ?'),
         content: const Text(
-          'Cette télé garde ses sources et ses favoris, mais ne suivra plus '
-          'les changements faits sur le téléphone.',
+          'Cette télé garde ses sources et ses favoris, mais les deux '
+          'appareils ne se suivront plus.',
         ),
         actions: [
           TextButton(

@@ -83,12 +83,13 @@ class _ShellState extends State<Shell> {
   final _found = GlobalKey<NavigatorState>();
 
   Catalog get _catalog => widget.catalog;
-  late final _link = LinkScope.of(context)?.phone;
+  late final PhoneLink? _link;
   VoidCallback? _stopLinks;
 
   @override
   void initState() {
     super.initState();
+    _link = LinkScope.of(context)?.phone;
     // Reste d'une fermeture brutale pendant une pause.
     _pauses.delete(recursive: true).ignore();
     _pip = PictureInPicture(
@@ -102,10 +103,9 @@ class _ShellState extends State<Shell> {
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _catalog.refreshIfOld().ignore();
-        _link?.send().ignore();
+        _link?.start();
       },
-      // La télé prend souvent la suite du téléphone.
-      onHide: () => _link?.send().ignore(),
+      onHide: () => _link?.pause(),
     );
     // Sans réseau, on cherchera au prochain lancement.
     widget.updates.check().ignore();
@@ -119,6 +119,7 @@ class _ShellState extends State<Shell> {
   /// La dernière playlist utilisée, ou celle par défaut au premier lancement.
   Future<void> _loadPlaylist() async {
     await _catalog.restore();
+    if (mounted) _link?.start();
     if (_catalog.playlist == null) await _catalog.importUrl(defaultPlaylist);
     _catalog.refreshIfOld().ignore();
   }
@@ -126,8 +127,9 @@ class _ShellState extends State<Shell> {
   /// Le QR code d'une télé vient d'être scanné.
   void _openLink(Uri uri) {
     final invite = parseInvite(uri);
-    if (invite == null || _link == null || !mounted) return;
-    connectTv(context, _link, invite).ignore();
+    final link = _link;
+    if (invite == null || link == null || !mounted) return;
+    connectTv(context, link, invite).ignore();
   }
 
   void _applyDebug() => _session.debug = _catalog.debug;
@@ -143,6 +145,7 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     _stopLinks?.call();
+    _link?.stop();
     _catalog
       ..removeListener(_startGuide)
       ..removeListener(_applyDebug);
