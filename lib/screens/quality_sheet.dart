@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/channel.dart';
 import '../services/labels.dart';
 import '../services/player_session.dart';
-import '../widgets/choice_sheet.dart';
+import '../widgets/sheets.dart';
 
 /// Choix de la qualité, commun à toutes les chaînes, et des versions de la
 /// chaîne en cours.

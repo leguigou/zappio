@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/catalog.dart';
 import '../services/labels.dart';
+import 'sheets.dart';
 
 /// Résultat du choix. `null` renvoyé par la feuille signifie « fermée sans
 /// choisir », à distinguer de [value] nul, qui veut dire « tout afficher ».
@@ -14,21 +15,16 @@ Future<FacetChoice?> pickFacet(
   required List<Facet> facets,
   required String? selected,
   String Function(String value)? leading,
-}) {
-  return showModalBottomSheet<FacetChoice>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => _FacetPicker(
-      title: title,
-      allLabel: allLabel,
-      facets: facets,
-      selected: selected,
-      leading: leading,
-    ),
-  );
-}
+}) => showSheet(
+  context,
+  (_) => _FacetPicker(
+    title: title,
+    allLabel: allLabel,
+    facets: facets,
+    selected: selected,
+    leading: leading,
+  ),
+);
 
 class _FacetPicker extends StatefulWidget {
   const _FacetPicker({

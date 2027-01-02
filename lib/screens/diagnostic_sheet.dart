@@ -7,6 +7,7 @@ import '../models/channel.dart';
 import '../services/diagnostics.dart';
 import '../services/player_session.dart';
 import '../theme.dart';
+import '../widgets/sheets.dart';
 
 /// Contrôle la chaîne en cours et explique ce qui bloque.
 Future<void> showDiagnostic(
@@ -17,12 +18,9 @@ Future<void> showDiagnostic(
   final channel = session.channel;
   final source = session.source;
   if (channel == null || source == null) return Future.value();
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => DiagnosticView(
+  return showSheet(
+    context,
+    (_) => DiagnosticView(
       channel: channel,
       source: source,
       version: version,

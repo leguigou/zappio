@@ -10,6 +10,7 @@ import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import '../tv/tv_connect_page.dart';
+import '../widgets/dialogs.dart';
 import '../widgets/link_scope.dart';
 import '../widgets/update_card.dart';
 import 'connect_tv.dart';
@@ -258,28 +259,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   );
 
   Future<void> _confirmUnlink(TvLink link) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Déconnecter le téléphone ?'),
-        content: const Text(
+    final confirmed = await confirm(
+      context,
+      title: 'Déconnecter le téléphone ?',
+      message:
           'Cette télé garde ses sources et ses favoris, mais les deux '
           'appareils ne se suivront plus.',
-        ),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Déconnecter'),
-          ),
-        ],
-      ),
+      action: 'Déconnecter',
     );
-    if (confirmed == true) await link.unlink();
+    if (confirmed) await link.unlink();
   }
 
   Future<void> _showSource(PlaylistSource source) => showSource(

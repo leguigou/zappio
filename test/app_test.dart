@@ -509,6 +509,32 @@ void main() {
     expect(find.textContaining('code 503'), findsOneWidget);
   });
 
+  testWidgets('fiche d’une source : adresse complète, à copier', (
+    tester,
+  ) async {
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    const url =
+        'https://exemple.invalid/get.php?type=m3u_plus&output=ts&liste=1';
+    await tester.runAsync(() => catalog.importUrl(url));
+    await start(tester);
+    await tap(tester, find.byTooltip('Réglages'));
+    await tap(tester, find.text('exemple.invalid'));
+    expect(find.text(url), findsOneWidget);
+    await tap(tester, find.byTooltip('Copier l’adresse'));
+    expect(copied, url);
+    expect(find.byTooltip('Adresse copiée'), findsOneWidget);
+  });
+
   testWidgets('réglages : tout reste atteignable au-dessus des barres', (
     tester,
   ) async {
@@ -611,6 +637,7 @@ void main() {
     // L'autre, elle, s'enlève, sauf si l'on renonce.
     for (final answer in ['Annuler', 'Supprimer']) {
       await act(find.text('example.invalid'));
+      expect(find.text('https://example.invalid/list.m3u'), findsOneWidget);
       await act(find.text('Supprimer'));
       expect(catalog.sources, hasLength(2));
       await act(find.text(answer).last);

@@ -1,9 +1,12 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/catalog.dart';
 import '../services/device.dart';
 import '../services/playlist_repository.dart';
 import '../theme.dart';
+import '../widgets/dialogs.dart';
+import '../widgets/sheets.dart';
 import 'playlist_actions.dart';
 
 /// Ce que l'on peut faire d'une source : la renommer, la préférer, l'enlever.
@@ -17,24 +20,16 @@ Future<void> showSource(
 }) async {
   final explorable = source.enabled && catalog.channelsOf(source) > 0;
   final watchable = source.enabled && catalog.videosOf(source).isNotEmpty;
-  final action = await showModalBottomSheet<Future<void> Function()>(
-    context: context,
-    // Sans cela, le menu s'arrête à la moitié de l'écran.
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (sheet) => SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        MediaQuery.paddingOf(sheet).bottom + 20,
-      ),
+  final action = await showSheet<Future<void> Function()>(
+    context,
+    (sheet) => SingleChildScrollView(
+      padding: sheetPadding(sheet),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
           _Header(source: source, detail: detail),
+          if (source.url case final url?) _Address('$url'),
           if (explorable || watchable)
             IntrinsicHeight(
               child: Row(
@@ -78,16 +73,12 @@ Future<void> showSource(
                 icon: Icons.edit_outlined,
                 label: 'Renommer',
                 onTap: () => Navigator.pop(sheet, () async {
-                  final label = DeviceScope.isTvOf(context)
-                      ? await askOnTv(
-                          title: 'Nom de la source',
-                          action: 'Enregistrer',
-                          initial: source.label,
-                        )
-                      : await showDialog<String>(
-                          context: context,
-                          builder: (_) => _RenameDialog(label: source.label),
-                        );
+                  final label = await askText(
+                    context,
+                    title: 'Nom de la source',
+                    action: 'Enregistrer',
+                    initial: source.label,
+                  );
                   if (label != null && label.isNotEmpty) {
                     await catalog.renameSource(source, label);
                   }
@@ -98,11 +89,15 @@ Future<void> showSource(
                 label: 'Supprimer',
                 color: ZColors.danger,
                 onTap: () => Navigator.pop(sheet, () async {
-                  final confirmed = await showDialog<bool>(
-                    context: context,
-                    builder: (_) => _RemoveDialog(label: source.label),
+                  final confirmed = await confirm(
+                    context,
+                    title: 'Supprimer cette source ?',
+                    message:
+                        '« ${source.label} » et son contenu seront retirés. '
+                        'Vos favoris reviendront si vous la remettez.',
+                    action: 'Supprimer',
                   );
-                  if (confirmed ?? false) await catalog.removeSource(source);
+                  if (confirmed) await catalog.removeSource(source);
                 }),
               ),
             ],
@@ -155,6 +150,62 @@ class _Header extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+/// Adresse complète de la source, à copier d'un appui.
+class _Address extends StatefulWidget {
+  const _Address(this.url);
+
+  final String url;
+
+  @override
+  State<_Address> createState() => _AddressState();
+}
+
+class _AddressState extends State<_Address> {
+  bool _copied = false;
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.url));
+    if (mounted) setState(() => _copied = true);
+  }
+
+  @override
+  Widget build(BuildContext context) => _Block(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
+        child: Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  const Text(
+                    'Adresse',
+                    style: TextStyle(fontSize: 13, color: ZColors.muted),
+                  ),
+                  Text(widget.url, style: const TextStyle(fontSize: 15)),
+                ],
+              ),
+            ),
+            // Sur une télé, il n'y a nulle part où la coller.
+            if (!DeviceScope.isTvOf(context))
+              IconButton(
+                tooltip: _copied ? 'Adresse copiée' : 'Copier l’adresse',
+                icon: Icon(
+                  _copied ? Icons.check : Icons.copy,
+                  color: _copied ? ZColors.lime : null,
+                ),
+                onPressed: _copy,
+              ),
+          ],
+        ),
+      ),
+    ],
   );
 }
 
@@ -294,71 +345,5 @@ class _Action extends StatelessWidget {
         ),
       ),
     ),
-  );
-}
-
-class _RemoveDialog extends StatelessWidget {
-  const _RemoveDialog({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Supprimer cette source ?'),
-    content: Text(
-      '« $label » et son contenu seront retirés. Vos favoris reviendront si '
-      'vous la remettez.',
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context, false),
-        child: const Text('Annuler'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, true),
-        child: const Text('Supprimer'),
-      ),
-    ],
-  );
-}
-
-class _RenameDialog extends StatefulWidget {
-  const _RenameDialog({required this.label});
-
-  final String label;
-
-  @override
-  State<_RenameDialog> createState() => _RenameDialogState();
-}
-
-class _RenameDialogState extends State<_RenameDialog> {
-  late final _controller = TextEditingController(text: widget.label);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final label = _controller.text.trim();
-    if (label.isNotEmpty) Navigator.pop(context, label);
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Nom de la source'),
-    content: TextField(
-      controller: _controller,
-      autofocus: true,
-      onSubmitted: (_) => _submit(),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annuler'),
-      ),
-      FilledButton(onPressed: _submit, child: const Text('Enregistrer')),
-    ],
   );
 }

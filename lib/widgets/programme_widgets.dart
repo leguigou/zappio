@@ -6,6 +6,7 @@ import '../services/guide.dart';
 import '../services/labels.dart';
 import '../theme.dart';
 import 'logo_image.dart';
+import 'sheets.dart';
 
 /// Avancement de l'émission en cours.
 class ProgrammeProgress extends StatelessWidget {
@@ -99,19 +100,11 @@ Future<void> showProgrammes(BuildContext context, Channel channel) {
   final programmes = guide.upcoming(channel);
   final now = guide.now();
   String day(int index) => dayLabel(programmes[index].start, now);
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (context) => ListView.builder(
+  return showSheet(
+    context,
+    (context) => ListView.builder(
       shrinkWrap: true,
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        MediaQuery.paddingOf(context).bottom + 24,
-      ),
+      padding: sheetPadding(context),
       itemCount: programmes.length + 1,
       itemBuilder: (_, position) {
         if (position == 0) {
@@ -161,18 +154,10 @@ Future<void> showProgramme(
   final details = [?programme.subtitle, ?programme.category].join(' · ');
   final episode = episodeLabel(programme);
   const muted = TextStyle(fontSize: 16, color: ZColors.muted);
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (context) => SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        MediaQuery.paddingOf(context).bottom + 24,
-      ),
+  return showSheet(
+    context,
+    (context) => SingleChildScrollView(
+      padding: sheetPadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,

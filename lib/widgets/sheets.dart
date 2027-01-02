@@ -2,16 +2,27 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 
+/// Panneau du bas, qui peut monter jusqu'en haut de l'écran.
+Future<T?> showSheet<T>(BuildContext context, WidgetBuilder builder) =>
+    showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: builder,
+    );
+
+/// Marges du contenu : rien ne passe sous la barre de navigation d'Android.
+EdgeInsets sheetPadding(BuildContext context) =>
+    EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.paddingOf(context).bottom + 24);
+
 /// Panneau du bas avec des listes de choix.
 Future<void> showChoiceSheet(
   BuildContext context,
   List<Widget> Function(BuildContext sheet) children,
-) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (sheet) => SingleChildScrollView(
+) => showSheet(
+  context,
+  (sheet) => SingleChildScrollView(
     padding: const EdgeInsets.only(bottom: 16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,

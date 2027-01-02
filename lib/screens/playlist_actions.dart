@@ -2,9 +2,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/catalog.dart';
-import '../services/device.dart';
 import '../services/playlist_repository.dart';
 import '../services/updates.dart';
+import '../widgets/dialogs.dart';
 
 /// Exécute un chargement et affiche son éventuel échec.
 Future<void> runLoading(
@@ -32,40 +32,25 @@ Future<void> importFromUrl(BuildContext context, Catalog catalog) async {
   final initial = catalog.sources.any((s) => '${s.url}' == defaultPlaylist)
       ? ''
       : defaultPlaylist;
-  final url = DeviceScope.isTvOf(context)
-      ? await _askUrlOnTv(initial)
-      : await showDialog<String>(
-          context: context,
-          builder: (_) => _UrlDialog(initial: initial),
-        );
+  final url = await askText(
+    context,
+    title: 'Adresse de la source',
+    action: 'Importer',
+    initial: initial,
+    hint: 'https://site.fr/playlist.m3u',
+    url: true,
+    check: (text) {
+      try {
+        parseUserUrl(text);
+        return null;
+      } on PlaylistException catch (e) {
+        return e.message;
+      }
+    },
+  );
   if (url == null || !context.mounted) return;
   await runLoading(context, () => catalog.importUrl(url));
 }
-
-/// Redemande l'adresse tant qu'elle n'est pas valable.
-Future<String?> _askUrlOnTv(String initial) async {
-  String? text = initial, error;
-  while (true) {
-    text = await askOnTv(
-      title: _urlTitle,
-      action: 'Importer',
-      initial: text!,
-      hint: _urlHint,
-      error: error,
-      url: true,
-    );
-    if (text == null) return null;
-    try {
-      parseUserUrl(text);
-      return text;
-    } on PlaylistException catch (e) {
-      error = e.message;
-    }
-  }
-}
-
-const _urlTitle = 'Adresse de la source';
-const _urlHint = 'https://site.fr/playlist.m3u';
 
 Future<void> importFromFile(BuildContext context, Catalog catalog) =>
     runLoading(context, () async {
@@ -91,57 +76,4 @@ Future<void> checkUpdates(BuildContext context, Updates updates) async {
   if (message != null && messenger.mounted) {
     messenger.showSnackBar(SnackBar(content: Text(message)));
   }
-}
-
-class _UrlDialog extends StatefulWidget {
-  const _UrlDialog({required this.initial});
-
-  final String initial;
-
-  @override
-  State<_UrlDialog> createState() => _UrlDialogState();
-}
-
-class _UrlDialogState extends State<_UrlDialog> {
-  late final _controller = TextEditingController(text: widget.initial);
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    try {
-      parseUserUrl(_controller.text);
-      Navigator.pop(context, _controller.text);
-    } on PlaylistException catch (e) {
-      setState(() => _error = e.message);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text(_urlTitle),
-    content: TextField(
-      controller: _controller,
-      autofocus: true,
-      keyboardType: TextInputType.url,
-      autocorrect: false,
-      decoration: InputDecoration(
-        hintText: _urlHint,
-        errorText: _error,
-        errorMaxLines: 3,
-      ),
-      onSubmitted: (_) => _submit(),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annuler'),
-      ),
-      FilledButton(onPressed: _submit, child: const Text('Importer')),
-    ],
-  );
 }

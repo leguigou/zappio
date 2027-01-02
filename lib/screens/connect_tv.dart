@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/device_link.dart';
 import '../theme.dart';
-import '../widgets/choice_sheet.dart';
+import '../widgets/sheets.dart';
 
 /// Demande le code de la télé, ou l'accord de l'utilisateur s'il vient de
 /// scanner son QR code.
