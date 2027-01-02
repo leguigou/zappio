@@ -9,7 +9,7 @@ import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/update_card.dart';
 import 'group_editor.dart';
-import 'settings_screen.dart';
+import 'settings/settings_screen.dart';
 
 /// Accueil : les favoris en grille, filtrables par groupe, puis ce qui passe
 /// en ce moment sur les autres chaînes.

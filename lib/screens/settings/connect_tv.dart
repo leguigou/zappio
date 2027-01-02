@@ -1,9 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../services/sync/device_link.dart';
-import '../theme.dart';
-import '../widgets/sheets.dart';
+import '../../services/sync/device_link.dart';
+import '../../theme.dart';
+import '../../widgets/sheets.dart';
 
 /// Demande le code de la télé, ou l'accord de l'utilisateur s'il vient de
 /// scanner son QR code.

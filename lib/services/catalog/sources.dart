@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../models/playlist_source.dart';
+import '../age.dart';
 import '../sync/shared_data.dart';
 import 'catalog_base.dart';
 import 'channel_index.dart';
@@ -98,8 +99,7 @@ mixin Sources on CatalogBase {
     _refreshing = true;
     try {
       final now = repository.now();
-      bool older(DateTime? date, Duration age) =>
-          date == null || now.difference(date).abs() >= age;
+      bool older(DateTime? date, Duration age) => isOlder(date, age, now);
       final old = [
         for (final source in _sources)
           if (source.enabled &&

@@ -1,11 +1,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../scope.dart';
-import '../services/catalog/catalog.dart';
-import '../services/catalog/playlist_repository.dart';
-import '../services/updates.dart';
-import '../widgets/dialogs.dart';
+import '../../scope.dart';
+import '../../services/catalog/catalog.dart';
+import '../../services/catalog/playlist_repository.dart';
+import '../../services/updates.dart';
+import '../../widgets/dialogs.dart';
 
 /// Exécute un chargement et affiche son éventuel échec.
 Future<void> runLoading(

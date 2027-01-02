@@ -6,9 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../scope.dart';
 import '../services/sync/device_link.dart';
 import '../models/channel.dart';
-import '../screens/diagnostic_sheet.dart';
-import '../screens/playlist_actions.dart';
-import '../screens/settings_screen.dart';
+import '../screens/player/diagnostic_sheet.dart';
+import '../screens/settings/playlist_actions.dart';
+import '../screens/settings/settings_screen.dart';
 import '../services/catalog/catalog.dart';
 import '../services/guide/guide.dart';
 import '../services/player/session_factory.dart';
@@ -20,6 +20,7 @@ import 'pages/tv_live_page.dart';
 import 'pages/tv_nav.dart';
 import 'pages/tv_search_page.dart';
 import 'pages/tv_videos_page.dart';
+import 'tv_connect_page.dart';
 import 'tv_player.dart';
 import 'tv_widgets.dart';
 
@@ -148,6 +149,7 @@ class _TvShellState extends State<TvShell> implements TvNav {
         context,
         margin: tvMargin,
         onExplore: () => _select(_Section.channels),
+        onConnectPhone: () => TvConnectPage.open(context, _link!),
         onShowVideos: (source) {
           _select(_Section.videos);
           openVideos(

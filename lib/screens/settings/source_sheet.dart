@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/playlist_source.dart';
-import '../scope.dart';
-import '../theme.dart';
-import '../widgets/dialogs.dart';
-import '../widgets/sheets.dart';
-import '../widgets/short_text.dart';
+import '../../models/playlist_source.dart';
+import '../../scope.dart';
+import '../../theme.dart';
+import '../../widgets/dialogs.dart';
+import '../../widgets/sheets.dart';
+import '../../widgets/short_text.dart';
 import 'playlist_actions.dart';
 
 /// Ce que l'on peut faire d'une source : la renommer, la préférer, l'enlever.

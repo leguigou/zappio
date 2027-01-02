@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/channel.dart';
 import '../../models/programme.dart';
+import '../age.dart';
 import '../device.dart';
 import 'guide_store.dart';
 import '../labels.dart';
@@ -77,15 +78,10 @@ class Guide extends ChangeNotifier {
 
   static const _maxFound = 40;
 
-  DateTime? get updatedAt => _date(_updatedKey);
+  DateTime? get updatedAt => preferences.getDate(_updatedKey);
 
   /// Vrai si le guide va plus loin que la TNT.
-  bool get isFull => _date(_fullKey) != null;
-
-  DateTime? _date(String key) {
-    final value = preferences.getInt(key);
-    return value == null ? null : DateTime.fromMillisecondsSinceEpoch(value);
-  }
+  bool get isFull => preferences.getDate(_fullKey) != null;
 
   /// Indique les chaînes de l'utilisateur, dont il faut le programme.
   void follow(List<Channel> channels) {
@@ -132,15 +128,16 @@ class Guide extends ChangeNotifier {
     }
   }
 
-  bool _isOlder(DateTime? date, Duration age) =>
-      date == null || now().difference(date).abs() > age;
+  bool _isOlder(DateTime? date, Duration age) => isOlder(date, age, now());
 
   bool get _isEmpty => _ids.isEmpty && _skipped.isEmpty;
 
   bool get _isOld => _isEmpty || _isOlder(updatedAt, _maxAge);
 
   bool get _isFullOld =>
-      _isEmpty || _incomplete || _isOlder(_date(_fullKey), _maxAge);
+      _isEmpty ||
+      _incomplete ||
+      _isOlder(preferences.getDate(_fullKey), _maxAge);
 
   /// Télécharge le guide, complet en Wi-Fi et réduit à la TNT sinon. Lève une
   /// [PlaylistException] en cas d'échec.

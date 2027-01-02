@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zappio/app.dart';
 import 'package:zappio/models/channel.dart';
-import 'package:zappio/screens/settings_screen.dart';
+import 'package:zappio/screens/settings/settings_screen.dart';
 import 'package:zappio/services/availability.dart';
 import 'package:zappio/services/catalog/catalog.dart';
 import 'package:zappio/services/sync/device_link.dart';

@@ -66,32 +66,29 @@ de la télé ; avec le code tapé, il fait confiance au serveur.
 
 ## Organisation
 
-| Fichier | Rôle |
+Les dépendances vont toujours dans le même sens : écrans → composants →
+services → modèles. Les services ne connaissent aucun écran.
+
+| Dossier ou fichier | Rôle |
 | --- | --- |
-| `lib/services/m3u_parser.dart` | Analyse des playlists, en Dart pur |
-| `lib/services/playlist_repository.dart` | Téléchargement et données gardées sur le téléphone |
-| `lib/services/variants.dart` | Regroupement des versions d'une même chaîne |
-| `lib/services/catalog.dart` | Recherche, filtres, favoris, groupes, récents |
-| `lib/services/video_library.dart` | Bibliothèque : rayons, séries et épisodes (voir `docs/exemple.m3u`) |
-| `lib/services/player_session.dart` | Lecture en cours avec libVLC, qualité automatique |
-| `lib/services/guide.dart` | Guide TV : téléchargement et émission en cours |
-| `lib/services/guide_store.dart` | Base SQLite du guide |
-| `lib/services/diagnostics.dart` | Journal du lecteur et contrôle d'un flux |
-| `lib/services/picture_in_picture.dart` | Fenêtre flottante, avec `MainActivity.kt` |
-| `lib/services/updates.dart` | Mises à jour depuis le dépôt d'APK |
-| `lib/services/search.dart` | Recherche unique : chaînes, vidéos et guide |
-| `lib/services/tracks.dart` | Langues et sous-titres |
-| `lib/services/device_link.dart` | Lien chiffré entre un téléphone et une télé |
+| `lib/main.dart`, `lib/app.dart` | Création des services, puis de l'interface |
+| `lib/scope.dart` | Accès des écrans aux services : `context.catalog`, `context.guide`… |
+| `lib/theme.dart` | Couleurs et styles de texte |
+| `lib/models/` | Chaîne, programme, source |
+| `lib/services/catalog/` | Sources, chaînes réunies, filtres, favoris, vidéos, recherche (voir `docs/exemple.m3u`) |
+| `lib/services/guide/` | Guide TV : téléchargement, lecture du XMLTV, base SQLite |
+| `lib/services/player/` | Lecture avec libVLC : qualité automatique, pistes, pause du direct, diagnostic |
+| `lib/services/sync/` | Lien chiffré entre un téléphone et une télé |
+| `lib/services/` | Mises à jour, chaînes indisponibles, appareil, libellés |
+| `lib/widgets/` | Composants communs au téléphone et à la télé |
+| `lib/screens/` | Téléphone : onglets, `player/`, `settings/`, `videos/` |
+| `lib/tv/` | Télé, pilotée à la télécommande ; ses pages sont dans `pages/` |
 | `packages/flutter_vlc_player/` | Copie corrigée du lecteur VLC, voir son `README.md` |
-| `lib/tv/` | Interface de la télé, pilotée à la télécommande |
-| `lib/screens/shell.dart` | Onglets et navigation |
-| `lib/screens/player_panel.dart` | Page de lecture, plein écran et mini-lecteur |
-| `lib/theme.dart` | Couleurs et styles |
 
 ## À savoir
 
 - `flutter_vlc_player` ne gère qu'Android et iOS. Pour Windows, il faudrait un
-  autre lecteur dans `player_session.dart` et `player_panel.dart`.
+  autre lecteur dans `services/player/` et `screens/player/`.
 - Le pays d'une chaîne est déduit de son `tvg-id` (`6ter.fr@SD` : France),
   convention d'iptv-org. D'autres playlists n'auront pas ce filtre.
 - Deux entrées sont réunies si elles ont le même identifiant et le même nom,

@@ -12,8 +12,8 @@ import '../../theme.dart';
 import '../../widgets/short_text.dart';
 import '../../widgets/video_progress.dart';
 import '../../widgets/volume_cone.dart';
-import '../quality_sheet.dart';
-import '../tracks_sheet.dart';
+import 'quality_sheet.dart';
+import 'tracks_sheet.dart';
 import 'video_buttons.dart';
 import 'video_offers.dart';
 

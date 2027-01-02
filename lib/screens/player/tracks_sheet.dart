@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../services/player/player_session.dart';
-import '../widgets/sheets.dart';
+import '../../services/player/player_session.dart';
+import '../../widgets/sheets.dart';
 
 /// Choix de la langue et des sous-titres de la vidéo en cours.
 Future<void> showTracksSheet(BuildContext context, PlayerSession session) {

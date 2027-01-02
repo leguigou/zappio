@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/channel.dart';
-import '../services/player/diagnostics.dart';
-import '../services/player/player_session.dart';
-import '../theme.dart';
-import '../widgets/sheets.dart';
+import '../../models/channel.dart';
+import '../../services/player/diagnostics.dart';
+import '../../services/player/player_session.dart';
+import '../../theme.dart';
+import '../../widgets/sheets.dart';
 
 /// Contrôle la chaîne en cours et explique ce qui bloque.
 Future<void> showDiagnostic(

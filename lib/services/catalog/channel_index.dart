@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../models/channel.dart';
+import '../age.dart';
 import '../device.dart';
 import '../labels.dart';
 import 'variants.dart';
@@ -40,21 +41,16 @@ class ChannelIndex {
   DateTime? _lastAttempt;
 
   /// Date des derniers flux de secours reçus.
-  DateTime? get updatedAt => _date(_streamsKey);
-
-  DateTime? _date(String key) {
-    final date = preferences.getInt(key);
-    return date == null ? null : DateTime.fromMillisecondsSinceEpoch(date);
-  }
+  DateTime? get updatedAt => preferences.getDate(_streamsKey);
 
   /// Actualise ce qui a vieilli. Renvoie `true` si quelque chose a changé.
   /// Sans Wi-Fi ou si le site est en panne, l'ancien annuaire reste en place.
   Future<bool> refreshIfOld() async {
-    bool older(DateTime? date, Duration age) =>
-        date == null || now().difference(date).abs() >= age;
+    bool older(DateTime? date, Duration age) => isOlder(date, age, now());
     final missing = !File(path).existsSync();
     final streams = missing || older(updatedAt, _streamsAge);
-    final channels = missing || older(_date(_channelsKey), _channelsAge);
+    final channels =
+        missing || older(preferences.getDate(_channelsKey), _channelsAge);
     if (!(streams || channels) || !older(_lastAttempt, _retryDelay)) {
       return false;
     }

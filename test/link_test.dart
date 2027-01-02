@@ -10,6 +10,7 @@ import 'package:zappio/services/catalog/catalog.dart';
 import 'package:zappio/services/sync/device_link.dart';
 import 'package:zappio/services/catalog/playlist_repository.dart';
 import 'package:zappio/services/sync/shared_data.dart';
+import 'package:zappio/services/sync/sync_journal.dart';
 
 /// Le vrai serveur, sur cette machine : l'application et lui doivent
 /// s'entendre.
