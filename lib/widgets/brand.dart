@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
+import 'short_text.dart';
 
 /// Le « Z » éclair de Zappio.
 class ZappioMark extends StatelessWidget {
@@ -131,16 +132,43 @@ class TabTitle extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Text(
+          child: ShortText(
             text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800),
           ),
         ),
         // Même hauteur de titre avec ou sans action.
         SizedBox(height: 48, child: action),
       ],
+    ),
+  );
+}
+
+/// Titre d'une rangée, avec « Tout voir » si elle ne montre pas tout.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.onSeeAll});
+
+  final String text;
+  final VoidCallback? onSeeAll;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 20, right: 8, top: 10),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Expanded(child: ShortText(text, style: ZText.bold22)),
+          if (onSeeAll != null)
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: ZColors.muted),
+              onPressed: onSeeAll,
+              child: const Row(
+                children: [Text('Tout voir'), Icon(Icons.chevron_right)],
+              ),
+            ),
+        ],
+      ),
     ),
   );
 }
@@ -235,11 +263,7 @@ class EmptyState extends StatelessWidget {
         spacing: 16,
         children: [
           Icon(icon, size: 48, color: ZColors.muted),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 16, color: ZColors.muted),
-          ),
+          Text(message, textAlign: TextAlign.center, style: ZText.muted16),
           ?action,
         ],
       ),

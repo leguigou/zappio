@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
-import '../services/catalog.dart';
 import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 
@@ -9,19 +9,18 @@ import '../widgets/channel_widgets.dart';
 class RecentsPage extends StatelessWidget {
   const RecentsPage({
     super.key,
-    required this.catalog,
     required this.current,
     required this.onPlay,
     required this.onBack,
   });
 
-  final Catalog catalog;
   final Channel? current;
   final ValueChanged<Channel> onPlay;
   final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
+    final catalog = context.catalog;
     final channels = catalog.recents;
     return SafeArea(
       bottom: false,
@@ -69,10 +68,7 @@ class RecentsPage extends StatelessWidget {
                         channel: channel,
                         active: channel.key == current?.key,
                         onTap: () => onPlay(channel),
-                        trailing: FavoriteButton(
-                          isFavorite: catalog.isFavorite(channel),
-                          onPressed: () => catalog.toggleFavorite(channel),
-                        ),
+                        trailing: FavoriteButton(channel),
                       );
                     },
                   ),

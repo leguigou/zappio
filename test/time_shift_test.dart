@@ -7,8 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:zappio/models/channel.dart';
 import 'package:zappio/services/device.dart';
-import 'package:zappio/services/hls.dart';
-import 'package:zappio/services/time_shift.dart';
+import 'package:zappio/services/player/hls.dart';
+import 'package:zappio/services/player/time_shift.dart';
 
 final _base = Uri.parse('https://tv.invalid/a/live.m3u8');
 

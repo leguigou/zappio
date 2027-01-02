@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
-import '../services/catalog.dart';
 import '../services/labels.dart';
-import '../services/video_library.dart';
+import '../services/catalog/video_library.dart';
 import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 import 'group_editor.dart';
@@ -12,13 +12,11 @@ import 'group_editor.dart';
 class FavoritesTab extends StatelessWidget {
   const FavoritesTab({
     super.key,
-    required this.catalog,
     required this.current,
     required this.onPlay,
     required this.onOpen,
   });
 
-  final Catalog catalog;
   final Channel? current;
   final ValueChanged<Channel> onPlay;
 
@@ -27,6 +25,7 @@ class FavoritesTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final catalog = context.catalog;
     final channels = catalog.favorites();
     return SafeArea(
       bottom: false,
@@ -38,7 +37,7 @@ class FavoritesTab extends StatelessWidget {
             children: [
               for (final name in catalog.groups)
                 PillChip(
-                  onTap: () => editGroup(context, catalog, name),
+                  onTap: () => editGroup(context, name),
                   child: Row(
                     spacing: 8,
                     children: [
@@ -48,7 +47,7 @@ class FavoritesTab extends StatelessWidget {
                   ),
                 ),
               PillChip(
-                onTap: () => createGroup(context, catalog),
+                onTap: () => createGroup(context),
                 child: const Row(
                   spacing: 6,
                   children: [Icon(Icons.add), Text('Groupe')],
@@ -83,7 +82,7 @@ class FavoritesTab extends StatelessWidget {
                         channel: channel.copyWith(name: show?.name),
                         detail: show == null
                             ? null
-                            : episodeCount(show.episodes.length),
+                            : counted(show.episodes.length, 'épisode'),
                         active: show == null
                             ? channel.key == playing?.key
                             : playing != null &&
@@ -95,10 +94,7 @@ class FavoritesTab extends StatelessWidget {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            FavoriteButton(
-                              isFavorite: true,
-                              onPressed: () => catalog.toggleFavorite(channel),
-                            ),
+                            FavoriteButton(channel),
                             ReorderableDragStartListener(
                               index: index,
                               child: const Padding(

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zappio/services/tracks.dart';
+import 'package:zappio/services/player/tracks.dart';
 
 void main() {
   List<String> labels(List<String> names) =>

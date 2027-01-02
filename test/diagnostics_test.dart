@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:zappio/models/channel.dart';
-import 'package:zappio/services/diagnostics.dart';
+import 'package:zappio/services/player/diagnostics.dart';
 
 void main() {
   Future<StreamCheck> check(

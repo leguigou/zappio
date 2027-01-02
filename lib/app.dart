@@ -1,15 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'scope.dart';
 import 'screens/shell.dart';
 import 'services/availability.dart';
-import 'services/catalog.dart';
-import 'services/device.dart';
-import 'services/device_link.dart';
-import 'services/guide.dart';
+import 'services/catalog/catalog.dart';
+import 'services/sync/device_link.dart';
+import 'services/guide/guide.dart';
 import 'services/updates.dart';
 import 'theme.dart';
 import 'tv/tv_shell.dart';
-import 'widgets/link_scope.dart';
 
 class ZappioApp extends StatelessWidget {
   const ZappioApp({
@@ -36,32 +35,28 @@ class ZappioApp extends StatelessWidget {
   final PhoneLink? phoneLink;
 
   @override
-  Widget build(BuildContext context) => GuideScope(
-    guide: guide,
-    child: AvailabilityScope(
-      availability: availability,
-      child: DeviceScope(
-        isTv: isTv,
-        child: LinkScope(
-          tv: tvLink,
-          phone: phoneLink,
-          child: MaterialApp(
-            title: 'Zappio',
-            debugShowCheckedModeBanner: false,
-            theme: isTv ? zappioTvTheme() : zappioTheme(),
-            home: isTv
-                ? TvShell(
-                    catalog: catalog,
-                    guide: guide,
-                    updates: updates,
-                    availability: availability,
-                  )
-                : Shell(
-                    catalog: catalog,
-                    guide: guide,
-                    updates: updates,
-                    availability: availability,
-                  ),
+  Widget build(BuildContext context) => Provided(
+    catalog,
+    child: Provided(
+      guide,
+      child: Provided(
+        availability,
+        child: Provided(
+          updates,
+          child: Provided(
+            tvLink,
+            child: Provided(
+              phoneLink,
+              child: DeviceScope(
+                isTv: isTv,
+                child: MaterialApp(
+                  title: 'Zappio',
+                  debugShowCheckedModeBanner: false,
+                  theme: isTv ? zappioTvTheme() : zappioTheme(),
+                  home: isTv ? const TvShell() : const Shell(),
+                ),
+              ),
+            ),
           ),
         ),
       ),

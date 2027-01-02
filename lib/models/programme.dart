@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'channel.dart';
+
 /// Une émission du guide TV.
 @immutable
 class Programme {
@@ -36,3 +38,6 @@ class Programme {
       (now.difference(start).inSeconds / stop.difference(start).inSeconds)
           .clamp(0, 1);
 }
+
+/// Une émission et la chaîne où la regarder.
+typedef Broadcast = ({Channel channel, Programme programme});

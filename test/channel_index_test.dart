@@ -6,9 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zappio/models/channel.dart';
-import 'package:zappio/services/catalog.dart';
-import 'package:zappio/services/channel_index.dart';
-import 'package:zappio/services/playlist_repository.dart';
+import 'package:zappio/services/catalog/catalog.dart';
+import 'package:zappio/services/catalog/channel_index.dart';
+import 'package:zappio/services/catalog/playlist_repository.dart';
 
 Map<String, Object?> _channel(
   String id,

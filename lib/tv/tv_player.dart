@@ -4,16 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
-import '../screens/quality_sheet.dart';
-import '../screens/tracks_sheet.dart';
-import '../services/catalog.dart';
-import '../services/guide.dart';
+import '../screens/player/video_buttons.dart';
+import '../screens/player/quality_sheet.dart';
+import '../screens/player/tracks_sheet.dart';
 import '../services/labels.dart';
-import '../services/player_session.dart';
+import '../services/player/player_session.dart';
 import '../theme.dart';
 import '../widgets/programme_widgets.dart';
 import 'tv_widgets.dart';
+import '../widgets/short_text.dart';
 
 /// Le lecteur en plein écran, piloté à la télécommande.
 ///
@@ -25,14 +26,12 @@ class TvPlayer extends StatefulWidget {
   const TvPlayer({
     super.key,
     required this.session,
-    required this.catalog,
     required this.onZap,
     required this.onClose,
     required this.onDiagnostic,
   });
 
   final PlayerSession session;
-  final Catalog catalog;
 
   /// Chaîne suivante (1) ou précédente (-1).
   final ValueChanged<int> onZap;
@@ -211,7 +210,7 @@ class TvPlayerState extends State<TvPlayer> {
   }
 
   bool get _isLibraryVideo =>
-      session.isVideo || widget.catalog.isVideo(session.channel!);
+      session.isVideo || context.catalog.isVideo(session.channel!);
 
   @override
   Widget build(BuildContext context) {
@@ -248,7 +247,7 @@ class TvPlayerState extends State<TvPlayer> {
               _message('OK pour revoir, Retour pour quitter'),
             if (_visible) _buildControls(),
             if (next != null)
-              _NextOffer(session: session, catalog: widget.catalog, next: next)
+              _NextOffer(session: session, next: next)
             else if (session.notice case final notice?)
               Align(
                 alignment: Alignment.topRight,
@@ -276,16 +275,16 @@ class TvPlayerState extends State<TvPlayer> {
     child: Text(
       text,
       textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 20, height: 1.5, shadows: _shadow),
+      style: const TextStyle(fontSize: 20, height: 1.5, shadows: videoShadow),
     ),
   );
 
   Widget _buildControls() {
     final channel = session.channel!;
-    final catalog = widget.catalog;
+    final catalog = context.catalog;
     final show = catalog.library.showOf(channel);
     final episode = catalog.library.episodeOf(channel);
-    final guide = GuideScope.of(context);
+    final guide = context.guide;
     final now = _isLibraryVideo ? null : guide.current(channel);
     final detail = episode != null
         ? episode.label
@@ -312,13 +311,7 @@ class TvPlayerState extends State<TvPlayer> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TvTitle(show?.name ?? channel.name),
-            if (detail != null)
-              Text(
-                detail,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 18, color: ZColors.muted),
-              ),
+            if (detail != null) ShortText(detail, style: ZText.muted18),
             const SizedBox(height: 12),
             if (session.isVideo && session.controller != null)
               _buildProgress(session.controller!)
@@ -418,21 +411,15 @@ class TvPlayerState extends State<TvPlayer> {
       );
 }
 
-const _shadow = [Shadow(blurRadius: 8, color: Colors.black)];
-
 class _NextOffer extends StatelessWidget {
-  const _NextOffer({
-    required this.session,
-    required this.catalog,
-    required this.next,
-  });
+  const _NextOffer({required this.session, required this.next});
 
   final PlayerSession session;
-  final Catalog catalog;
   final Channel next;
 
   @override
   Widget build(BuildContext context) {
+    final catalog = context.catalog;
     final episode = catalog.library.episodeOf(next);
     return Align(
       alignment: const Alignment(0.92, -0.2),

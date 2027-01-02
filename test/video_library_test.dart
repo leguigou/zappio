@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zappio/services/labels.dart';
-import 'package:zappio/services/m3u_parser.dart';
-import 'package:zappio/services/video_library.dart';
+import 'package:zappio/services/catalog/m3u_parser.dart';
+import 'package:zappio/services/catalog/video_library.dart';
 
 VideoLibrary _library(List<(String, String)> entries) => VideoLibrary(
   parseM3u(

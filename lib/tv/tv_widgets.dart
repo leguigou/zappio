@@ -1,16 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
-import '../services/availability.dart';
-import '../services/catalog.dart';
-import '../services/guide.dart';
 import '../services/labels.dart';
-import '../services/video_library.dart';
+import '../services/catalog/video_library.dart';
 import '../theme.dart';
 import '../widgets/availability_watch.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
 import '../widgets/video_widgets.dart';
+import '../widgets/short_text.dart';
 
 /// Marges : beaucoup de télés rognent les bords de l'image.
 const tvMargin = EdgeInsets.symmetric(horizontal: 40, vertical: 24);
@@ -166,10 +165,8 @@ class TvPill extends StatelessWidget {
             Flexible(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 340),
-                child: Text(
+                child: ShortText(
                   text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w600,
@@ -191,12 +188,7 @@ class TvTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
-  );
+  Widget build(BuildContext context) => ShortText(text, style: ZText.heavy32);
 }
 
 /// Rangée à parcourir avec gauche et droite.
@@ -270,10 +262,8 @@ class TvChannelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = GuideScope.of(context).current(channel);
-    final unavailable = unavailableLabel(
-      AvailabilityScope.of(context).stateOf(channel),
-    );
+    final now = context.guide.current(channel);
+    final unavailable = unavailableLabel(context.availability.stateOf(channel));
     return SizedBox(
       width: width,
       height: height,
@@ -327,10 +317,8 @@ class _Line extends StatelessWidget {
   final bool muted;
 
   @override
-  Widget build(BuildContext context) => Text(
+  Widget build(BuildContext context) => ShortText(
     text,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
     style: muted
         ? const TextStyle(fontSize: 13, height: 1.3, color: ZColors.muted)
         : const TextStyle(
@@ -345,7 +333,6 @@ class TvVideoCard extends StatelessWidget {
   const TvVideoCard({
     super.key,
     required this.item,
-    required this.catalog,
     required this.onTap,
     this.poster = false,
     this.resume = false,
@@ -356,7 +343,6 @@ class TvVideoCard extends StatelessWidget {
   static double heightOf({required bool poster}) => (poster ? 183 : 113) + 48;
 
   final LibraryItem item;
-  final Catalog catalog;
   final bool poster;
 
   /// Montre l'épisode et le temps restant.
@@ -366,9 +352,10 @@ class TvVideoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final catalog = context.catalog;
     final width = widthOf(poster: poster);
     final height = heightOf(poster: poster);
-    final (title, detail) = _describe();
+    final (title, detail) = describeItem(context.catalog, item, resume: resume);
     final progress = switch (item) {
       SingleVideo(:final video) => catalog.progressOf(video),
       Show() => null,
@@ -392,7 +379,6 @@ class TvVideoCard extends StatelessWidget {
                     VideoImage(
                       url: item.image,
                       name: item.name,
-                      catalog: catalog,
                       size: poster ? height : width,
                     ),
                     if (progress != null)
@@ -413,28 +399,6 @@ class TvVideoCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  (String, String) _describe() {
-    switch (item) {
-      case Show(:final name, :final episodes):
-        return (
-          name,
-          '${episodes.length} épisode${episodes.length > 1 ? 's' : ''}',
-        );
-      case SingleVideo(:final video):
-        final duration = catalog.durationOf(video);
-        if (!resume) {
-          return (video.name, duration == null ? '' : videoLength(duration));
-        }
-        return (
-          catalog.library.showOf(video)?.name ?? video.name,
-          [
-            ?catalog.library.episodeOf(video)?.code,
-            ?timeLeft(catalog, video),
-          ].join(' · '),
-        );
-    }
   }
 }
 
@@ -492,10 +456,8 @@ Future<T?> tvPick<T>(
                       child: Row(
                         children: [
                           Expanded(
-                            child: Text(
+                            child: ShortText(
                               text,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 17),
                             ),
                           ),

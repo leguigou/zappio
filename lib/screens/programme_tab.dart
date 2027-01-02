@@ -2,17 +2,17 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
 import '../models/programme.dart';
-import '../services/availability.dart';
-import '../services/catalog.dart';
-import '../services/guide.dart';
+import '../services/guide/guide.dart';
 import '../services/labels.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
-import 'playlist_actions.dart';
+import '../widgets/short_text.dart';
+import '../widgets/dialogs.dart';
 
 const _logoWidth = 84.0;
 const _rowHeight = 68.0;
@@ -23,9 +23,8 @@ const _pixelsPerMinute = 3.4;
 /// À recréer à chaque ouverture : la grille part du début de la journée et
 /// s'ouvre sur l'heure actuelle.
 class ProgrammeTab extends StatefulWidget {
-  const ProgrammeTab({super.key, required this.catalog, required this.onPlay});
+  const ProgrammeTab({super.key, required this.onPlay});
 
-  final Catalog catalog;
   final ValueChanged<Channel> onPlay;
 
   @override
@@ -47,7 +46,7 @@ class _ProgrammeTabState extends State<ProgrammeTab> {
   @override
   void initState() {
     super.initState();
-    _guide = GuideScope.read(context);
+    _guide = context.read<Guide>()!;
     final now = _guide.now();
     _timeline = _Timeline(now);
     _scroll = ScrollController(initialScrollOffset: _timeline.offsetNear(now));
@@ -86,12 +85,13 @@ class _ProgrammeTabState extends State<ProgrammeTab> {
 
   @override
   Widget build(BuildContext context) {
-    final guide = GuideScope.of(context);
-    final covered = guide.covered(widget.catalog.channels);
+    final guide = context.guide;
+    final covered = guide.covered(context.catalog.channels);
     final channels = [
-      ...covered.where(widget.catalog.isFavorite),
-      ...AvailabilityScope.of(context)
-          .shown(covered.where((c) => !widget.catalog.isFavorite(c)).toList()),
+      ...covered.where(context.catalog.isFavorite),
+      ...context.availability.shown(
+        covered.where((c) => !context.catalog.isFavorite(c)).toList(),
+      ),
     ];
     final end = guide.end;
     return Stack(
@@ -264,7 +264,7 @@ class _Hours extends StatelessWidget {
                 left: _logoWidth + i * step + 4,
                 child: Text(
                   clock(timeline.timeAt(i * step)),
-                  style: const TextStyle(color: ZColors.muted),
+                  style: ZText.muted,
                 ),
               ),
             Positioned(
@@ -301,8 +301,7 @@ class _ChannelLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final programmes = GuideScope.of(context)
-        .upcoming(channel, from: timeline.origin);
+    final programmes = context.guide.upcoming(channel, from: timeline.origin);
     return ListenableBuilder(
       listenable: scroll,
       builder: (context, logo) {
@@ -388,10 +387,8 @@ class _ChannelLine extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      ShortText(
                         programme.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zappio/models/channel.dart';
-import 'package:zappio/services/m3u_parser.dart';
-import 'package:zappio/services/variants.dart';
+import 'package:zappio/services/catalog/m3u_parser.dart';
+import 'package:zappio/services/catalog/variants.dart';
 
 String _entry(String name, {String id = '', String group = ''}) =>
     '#EXTINF:-1 tvg-id="$id" group-title="$group",$name\n'

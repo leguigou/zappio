@@ -296,16 +296,3 @@ class Availability extends ChangeNotifier {
         .ignore();
   }
 }
-
-/// Donne accès à l'état des chaînes, et redessine quand il change.
-class AvailabilityScope extends InheritedNotifier<Availability> {
-  const AvailabilityScope({
-    super.key,
-    required Availability availability,
-    required super.child,
-  }) : super(notifier: availability);
-
-  static Availability of(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<AvailabilityScope>()!
-      .notifier!;
-}

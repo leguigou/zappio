@@ -1,9 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zappio/services/m3u_parser.dart';
-import 'package:zappio/services/video_library.dart';
-import 'package:zappio/services/playlist_repository.dart';
+import 'package:zappio/services/catalog/m3u_parser.dart';
+import 'package:zappio/services/catalog/video_library.dart';
+import 'package:zappio/services/catalog/playlist_repository.dart';
 
 void main() {
   test('format imposé pour les images', () {

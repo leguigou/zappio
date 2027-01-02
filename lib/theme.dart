@@ -12,6 +12,23 @@ abstract final class ZColors {
   static const danger = Color(0xFFFF7B72);
 }
 
+/// Styles de texte communs, nommés d'après leur force et leur taille.
+abstract final class ZText {
+  static const bold16 = TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
+  static const bold20 = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+  static const bold22 = TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+  static const heavy24 = TextStyle(fontSize: 24, fontWeight: FontWeight.w800);
+  static const heavy30 = TextStyle(fontSize: 30, fontWeight: FontWeight.w800);
+  static const heavy32 = TextStyle(fontSize: 32, fontWeight: FontWeight.w800);
+  static const muted = TextStyle(color: ZColors.muted);
+  static const muted13 = TextStyle(fontSize: 13, color: ZColors.muted);
+  static const muted14 = TextStyle(fontSize: 14, color: ZColors.muted);
+  static const muted16 = TextStyle(fontSize: 16, color: ZColors.muted);
+  static const muted18 = TextStyle(fontSize: 18, color: ZColors.muted);
+  static const semi16 = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+  static const semi17 = TextStyle(fontSize: 17, fontWeight: FontWeight.w600);
+}
+
 ThemeData zappioTheme() {
   const scheme = ColorScheme.dark(
     primary: ZColors.lime,
