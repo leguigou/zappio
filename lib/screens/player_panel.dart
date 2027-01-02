@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
-import '../services/availability.dart';
 import '../services/catalog.dart';
-import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/player_session.dart';
 import '../services/system_volume.dart';
@@ -28,7 +27,6 @@ class PlayerPanel extends StatelessWidget {
   const PlayerPanel({
     super.key,
     required this.session,
-    required this.catalog,
     required this.onSearch,
     required this.onDiagnostic,
     required this.onPictureInPicture,
@@ -38,7 +36,6 @@ class PlayerPanel extends StatelessWidget {
   static const miniMargin = 10.0;
 
   final PlayerSession session;
-  final Catalog catalog;
   final VoidCallback onSearch;
   final VoidCallback onDiagnostic;
   final VoidCallback onPictureInPicture;
@@ -74,7 +71,6 @@ class PlayerPanel extends StatelessWidget {
                 height: miniHeight,
                 child: _MiniBar(
                   session: session,
-                  catalog: catalog,
                   channel: channel,
                   videoWidth: video.width,
                 ),
@@ -91,7 +87,6 @@ class PlayerPanel extends StatelessWidget {
                           padding: EdgeInsets.only(top: top + videoHeight),
                           child: _Details(
                             session: session,
-                            catalog: catalog,
                             channel: channel,
                             onSearch: onSearch,
                           ),
@@ -103,7 +98,6 @@ class PlayerPanel extends StatelessWidget {
               rect: video,
               child: _VideoSurface(
                 session: session,
-                catalog: catalog,
                 channel: channel,
                 onDiagnostic: onDiagnostic,
                 onPictureInPicture: onPictureInPicture,
@@ -119,14 +113,12 @@ class PlayerPanel extends StatelessWidget {
 class _VideoSurface extends StatefulWidget {
   const _VideoSurface({
     required this.session,
-    required this.catalog,
     required this.channel,
     required this.onDiagnostic,
     required this.onPictureInPicture,
   });
 
   final PlayerSession session;
-  final Catalog catalog;
   final Channel channel;
   final VoidCallback onDiagnostic;
   final VoidCallback onPictureInPicture;
@@ -333,7 +325,7 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                 child: VolumeCone(volume: session.muted ? 0 : volume),
               ),
             if (session.next case final next? when !mini)
-              _NextOffer(session: session, catalog: widget.catalog, next: next),
+              _NextOffer(session: session, next: next),
             if (!mini && session.canUpgrade && session.next == null)
               _UpgradeOffer(session: session)
             else if (!mini && session.notice != null && session.next == null)
@@ -375,9 +367,8 @@ class _VideoSurfaceState extends State<_VideoSurface> {
                 child: fullscreen
                     ? Text(
                         [
-                          widget.catalog.library.showOf(widget.channel)?.name ??
-                              widget.channel.name,
-                          ?episodeTitle(widget.catalog, widget.channel),
+                          context.catalog.library.titleOf(widget.channel),
+                          ?episodeTitle(context.catalog, widget.channel),
                         ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -618,18 +609,14 @@ class _UpgradeOffer extends StatelessWidget {
 
 /// Annonce de l'épisode suivant, qui s'enchaîne sauf refus.
 class _NextOffer extends StatelessWidget {
-  const _NextOffer({
-    required this.session,
-    required this.catalog,
-    required this.next,
-  });
+  const _NextOffer({required this.session, required this.next});
 
   final PlayerSession session;
-  final Catalog catalog;
   final Channel next;
 
   @override
   Widget build(BuildContext context) {
+    final catalog = context.catalog;
     final episode = catalog.library.episodeOf(next);
     return Align(
       alignment: session.mode == PlayerMode.fullscreen
@@ -721,13 +708,11 @@ class _PlayButton extends StatelessWidget {
 class _MiniBar extends StatelessWidget {
   const _MiniBar({
     required this.session,
-    required this.catalog,
     required this.channel,
     required this.videoWidth,
   });
 
   final PlayerSession session;
-  final Catalog catalog;
   final Channel channel;
 
   /// Place laissée à la vidéo, dessinée par-dessus.
@@ -756,7 +741,7 @@ class _MiniBar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  catalog.library.showOf(channel)?.name ?? channel.name,
+                  context.catalog.library.titleOf(channel),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -764,8 +749,8 @@ class _MiniBar extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (episodeTitle(catalog, channel) ??
-                        GuideScope.of(context).current(channel)?.title
+                if (episodeTitle(context.catalog, channel) ??
+                        context.guide.current(channel)?.title
                     case final detail?)
                   Text(
                     detail,
@@ -797,13 +782,11 @@ enum _Zap { mine, similar }
 class _Details extends StatefulWidget {
   const _Details({
     required this.session,
-    required this.catalog,
     required this.channel,
     required this.onSearch,
   });
 
   final PlayerSession session;
-  final Catalog catalog;
   final Channel channel;
   final VoidCallback onSearch;
 
@@ -812,22 +795,20 @@ class _Details extends StatefulWidget {
 }
 
 class _DetailsState extends State<_Details> {
-  late _Zap _zap = widget.catalog.favoriteChannels().isEmpty
+  late _Zap _zap = context.catalog.favoriteChannels().isEmpty
       ? _Zap.similar
       : _Zap.mine;
 
   @override
   Widget build(BuildContext context) {
     final channel = widget.channel;
-    final catalog = widget.catalog;
+    final catalog = context.catalog;
     final isVideo = catalog.isVideo(channel);
     final duration = isVideo ? catalog.durationOf(channel) : null;
     final episode = catalog.library.episodeOf(channel);
     final channels = switch (_zap) {
       _Zap.mine => catalog.favoriteChannels(),
-      _Zap.similar => AvailabilityScope.of(
-        context,
-      ).shown(catalog.similarTo(channel)),
+      _Zap.similar => context.availability.shown(catalog.similarTo(channel)),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -841,7 +822,7 @@ class _DetailsState extends State<_Details> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      catalog.library.showOf(channel)?.name ?? channel.name,
+                      catalog.library.titleOf(channel),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -869,21 +850,13 @@ class _DetailsState extends State<_Details> {
                   ],
                 ),
               ),
-              FavoriteButton(
-                size: 32,
-                isFavorite: catalog.isFavorite(channel),
-                onPressed: () => catalog.toggleFavorite(channel),
-              ),
+              FavoriteButton(channel, size: 32),
             ],
           ),
         ),
         if (isVideo)
           Expanded(
-            child: _MoreVideos(
-              session: widget.session,
-              catalog: catalog,
-              video: channel,
-            ),
+            child: _MoreVideos(session: widget.session, video: channel),
           )
         else ...[
           ProgrammeSummary(channel: channel),
@@ -949,18 +922,14 @@ class _DetailsState extends State<_Details> {
 
 /// Les épisodes de la série, ou les vidéos de la même catégorie.
 class _MoreVideos extends StatelessWidget {
-  const _MoreVideos({
-    required this.session,
-    required this.catalog,
-    required this.video,
-  });
+  const _MoreVideos({required this.session, required this.video});
 
   final PlayerSession session;
-  final Catalog catalog;
   final Channel video;
 
   @override
   Widget build(BuildContext context) {
+    final catalog = context.catalog;
     final library = catalog.library;
     final show = library.showOf(video);
     final current = library.episodeOf(video);
@@ -1007,7 +976,6 @@ class _MoreVideos extends StatelessWidget {
             )
           : VideoRow(
               video: videos[index - 1],
-              catalog: catalog,
               poster: poster,
               active: videos[index - 1].key == video.key,
               onTap: () => session.open(videos[index - 1]),

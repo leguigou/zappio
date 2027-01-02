@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
-import '../services/availability.dart';
-import '../services/guide.dart';
 import '../services/labels.dart';
 import '../theme.dart';
 import 'availability_watch.dart';
@@ -66,10 +65,8 @@ class ChannelCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(16);
-    final now = GuideScope.of(context).current(channel);
-    final unavailable = unavailableLabel(
-      AvailabilityScope.of(context).stateOf(channel),
-    );
+    final now = context.guide.current(channel);
+    final unavailable = unavailableLabel(context.availability.stateOf(channel));
     return Semantics(
       button: true,
       label: [channel.name, ?unavailable, ?now?.title].join(', '),
@@ -179,12 +176,8 @@ class ChannelRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unavailable = unavailableLabel(
-      AvailabilityScope.of(context).stateOf(channel),
-    );
-    final now = unavailable == null
-        ? GuideScope.of(context).current(channel)
-        : null;
+    final unavailable = unavailableLabel(context.availability.stateOf(channel));
+    final now = unavailable == null ? context.guide.current(channel) : null;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: Material(
@@ -261,24 +254,22 @@ class ChannelRow extends StatelessWidget {
   }
 }
 
+/// Cœur qui met [channel] en favori, ou l'en retire.
 class FavoriteButton extends StatelessWidget {
-  const FavoriteButton({
-    super.key,
-    required this.isFavorite,
-    required this.onPressed,
-    this.size = 26,
-  });
+  const FavoriteButton(this.channel, {super.key, this.size = 26});
 
-  final bool isFavorite;
-  final VoidCallback onPressed;
+  final Channel channel;
   final double size;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
-    iconSize: size,
-    icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
-    color: isFavorite ? ZColors.lime : Colors.white,
-    onPressed: onPressed,
-  );
+  Widget build(BuildContext context) {
+    final isFavorite = context.catalog.isFavorite(channel);
+    return IconButton(
+      tooltip: isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
+      iconSize: size,
+      icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
+      color: isFavorite ? ZColors.lime : Colors.white,
+      onPressed: () => context.catalog.toggleFavorite(channel),
+    );
+  }
 }

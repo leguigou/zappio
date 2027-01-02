@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
 import '../services/availability.dart';
 
@@ -31,7 +32,7 @@ class _AvailabilityWatchState extends State<AvailabilityWatch> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _availability = AvailabilityScope.of(context);
+    _availability = context.availability;
     // Les onglets cachés sont construits eux aussi.
     final visible = Visibility.of(context);
     if (visible == _visible) return;

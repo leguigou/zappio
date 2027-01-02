@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../services/catalog.dart';
 import '../services/playlist_repository.dart';
 import '../services/updates.dart';
@@ -27,7 +28,8 @@ Future<void> runLoading(
   }
 }
 
-Future<void> importFromUrl(BuildContext context, Catalog catalog) async {
+Future<void> importFromUrl(BuildContext context) async {
+  final catalog = context.catalog;
   // Proposée si elle manque ; sinon, on vient en ajouter une autre.
   final initial = catalog.sources.any((s) => '${s.url}' == defaultPlaylist)
       ? ''
@@ -52,18 +54,21 @@ Future<void> importFromUrl(BuildContext context, Catalog catalog) async {
   await runLoading(context, () => catalog.importUrl(url));
 }
 
-Future<void> importFromFile(BuildContext context, Catalog catalog) =>
-    runLoading(context, () async {
-      // Pas de filtre d'extension : Android ne connaît pas toujours le type
-      // « m3u » et griserait alors le fichier. Le contenu est vérifié ensuite.
-      final file = await FilePicker.pickFile();
-      if (file != null) {
-        await catalog.importFile(file.name, await file.readAsBytes());
-      }
-    });
+Future<void> importFromFile(BuildContext context) {
+  final catalog = context.catalog;
+  return runLoading(context, () async {
+    // Pas de filtre d'extension : Android ne connaît pas toujours le type
+    // « m3u » et griserait alors le fichier. Le contenu est vérifié ensuite.
+    final file = await FilePicker.pickFile();
+    if (file != null) {
+      await catalog.importFile(file.name, await file.readAsBytes());
+    }
+  });
+}
 
 /// Cherche une mise à jour à la demande, et dit ce qu'il en est.
-Future<void> checkUpdates(BuildContext context, Updates updates) async {
+Future<void> checkUpdates(BuildContext context) async {
+  final updates = context.updates;
   final messenger = ScaffoldMessenger.of(context);
   String? message;
   try {

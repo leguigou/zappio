@@ -41,7 +41,11 @@ String? unavailableLabel(ChannelState? state) => switch (state) {
   ChannelState.working || null => null,
 };
 
-String episodeCount(int count) => '$count épisode${count > 1 ? 's' : ''}';
+/// « 1 chaîne », « 11 335 chaînes ».
+String counted(int count, String noun) =>
+    '${thousands(count)} ${plural(count, noun)}';
+
+String plural(int count, String noun) => count > 1 ? '${noun}s' : noun;
 
 /// Résumé d'une chaîne : « 🇫🇷 · 1080p · 2 versions · Infos ».
 String channelDetails(Channel channel) {

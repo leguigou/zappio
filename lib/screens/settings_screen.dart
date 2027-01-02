@@ -1,17 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../services/availability.dart';
+import '../scope.dart';
 import '../services/catalog.dart';
 import '../services/device_link.dart';
 import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/playlist_repository.dart';
-import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import '../tv/tv_connect_page.dart';
 import '../widgets/dialogs.dart';
-import '../widgets/link_scope.dart';
 import '../widgets/update_card.dart';
 import 'connect_tv.dart';
 import 'playlist_actions.dart';
@@ -21,15 +19,10 @@ import 'source_sheet.dart';
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
-    required this.catalog,
-    required this.updates,
     required this.onExplore,
     required this.onShowVideos,
     this.margin = EdgeInsets.zero,
   });
-
-  final Catalog catalog;
-  final Updates updates;
 
   /// Bords que l'écran peut rogner.
   final EdgeInsets margin;
@@ -41,9 +34,7 @@ class SettingsScreen extends StatefulWidget {
   final ValueChanged<PlaylistSource> onShowVideos;
 
   static Future<void> open(
-    BuildContext context,
-    Catalog catalog,
-    Updates updates, {
+    BuildContext context, {
     required VoidCallback onExplore,
     required ValueChanged<PlaylistSource> onShowVideos,
     EdgeInsets margin = EdgeInsets.zero,
@@ -51,8 +42,6 @@ class SettingsScreen extends StatefulWidget {
     context,
     MaterialPageRoute<void>(
       builder: (_) => SettingsScreen(
-        catalog: catalog,
-        updates: updates,
         margin: margin,
         onExplore: onExplore,
         onShowVideos: onShowVideos,
@@ -68,7 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _refreshingGuide = false;
   bool _checkingUpdates = false;
 
-  Catalog get _catalog => widget.catalog;
+  Catalog get _catalog => context.catalog;
 
   Future<void> _refreshGuide(Guide guide) async {
     setState(() => _refreshingGuide = true);
@@ -82,123 +71,96 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _checkUpdates() async {
     setState(() => _checkingUpdates = true);
-    widget.updates.offerAgain();
-    await checkUpdates(context, widget.updates);
+    context.updates.offerAgain();
+    await checkUpdates(context);
     if (mounted) setState(() => _checkingUpdates = false);
-  }
-
-  Future<void> _setDebug(bool value) async {
-    await _catalog.saveDebug(value);
-    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final guide = GuideScope.of(context);
-    final availability = AvailabilityScope.of(context);
+    final guide = context.guide;
+    final availability = context.availability;
     final padding = MediaQuery.paddingOf(context) + widget.margin;
     return Scaffold(
       body: Stack(
         children: [
           const BrandGlow(),
-          ListenableBuilder(
-            listenable: Listenable.merge([_catalog, widget.updates]),
-            builder: (context, _) => ListView(
-              // Rien ne passe sous la barre de navigation d'Android.
-              padding: EdgeInsets.only(
-                left: widget.margin.left,
-                right: widget.margin.right,
-                top: padding.top + 8,
-                bottom: padding.bottom + 24,
-              ),
-              children: [
-                const _Header(),
-                if (LinkScope.of(context)?.tv case final link?)
-                  _buildTvLink(link),
-                _buildPlaylist(),
-                _buildSources(),
-                if (LinkScope.of(context)?.phone case final link?)
-                  _buildPhoneLink(link),
-                _Card(
-                  children: [
-                    _Tile(
-                      icon: Icons.calendar_month_outlined,
-                      title: 'Guide TV',
-                      subtitle:
-                          '${Guide.sourceName} · ${guideStatus(guide.updatedAt)}'
-                          '${guide.isFull || guide.updatedAt == null ? '' : '\nTNT seulement, les autres chaînes arrivent en Wi-Fi'}',
-                      trailing: _RoundButton(
-                        tooltip: 'Actualiser le guide TV',
-                        icon: Icons.refresh,
-                        busy: _refreshingGuide,
-                        onPressed: () => _refreshGuide(guide),
-                      ),
-                    ),
-                  ],
-                ),
-                _Card(
-                  children: [
-                    MergeSemantics(
-                      child: _Tile(
-                        icon: Icons.cloud_off,
-                        title: 'Masquer les chaînes indisponibles',
-                        subtitle: 'Testées en Wi-Fi quand elles s’affichent',
-                        onTap: () => availability.saveHideUnavailable(
-                          !availability.hideUnavailable,
-                        ),
-                        trailing: Switch(
-                          value: availability.hideUnavailable,
-                          inactiveThumbColor: ZColors.muted,
-                          onChanged: availability.saveHideUnavailable,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                UpdateCard(updates: widget.updates),
-                _Card(
-                  children: [
-                    _Tile(
-                      icon: Icons.system_update,
-                      title: 'Zappio ${widget.updates.installedName}',
-                      subtitle: 'Rechercher une mise à jour',
-                      trailing: _RoundButton(
-                        tooltip: 'Rechercher une mise à jour',
-                        icon: Icons.refresh,
-                        busy: _checkingUpdates,
-                        onPressed: _checkUpdates,
-                      ),
-                    ),
-                    MergeSemantics(
-                      child: _Tile(
-                        icon: Icons.troubleshoot,
-                        title: 'Mode diagnostic',
-                        subtitle: 'Comprendre une chaîne qui ne se lance pas',
-                        onTap: () => _setDebug(!_catalog.debug),
-                        trailing: Switch(
-                          value: _catalog.debug,
-                          inactiveThumbColor: ZColors.muted,
-                          onChanged: _setDebug,
-                        ),
-                      ),
-                    ),
-                    _Tile(
-                      icon: Icons.info_outline,
-                      title: 'Licences',
-                      onTap: () => showLicensePage(
-                        context: context,
-                        applicationName: 'Zappio',
-                        applicationVersion: widget.updates.installedName,
-                      ),
-                      trailing: const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Icon(Icons.chevron_right, color: ZColors.muted),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+          ListView(
+            // Rien ne passe sous la barre de navigation d'Android.
+            padding: EdgeInsets.only(
+              left: widget.margin.left,
+              right: widget.margin.right,
+              top: padding.top + 8,
+              bottom: padding.bottom + 24,
             ),
+            children: [
+              const _Header(),
+              if (context.tvLink case final link?) _buildTvLink(link),
+              _buildPlaylist(),
+              _buildSources(),
+              if (context.phoneLink case final link?) _buildPhoneLink(link),
+              _Card(
+                children: [
+                  _Tile(
+                    icon: Icons.calendar_month_outlined,
+                    title: 'Guide TV',
+                    subtitle:
+                        '${Guide.sourceName} · ${guideStatus(guide.updatedAt)}'
+                        '${guide.isFull || guide.updatedAt == null ? '' : '\nTNT seulement, les autres chaînes arrivent en Wi-Fi'}',
+                    trailing: _RoundButton(
+                      tooltip: 'Actualiser le guide TV',
+                      icon: Icons.refresh,
+                      busy: _refreshingGuide,
+                      onPressed: () => _refreshGuide(guide),
+                    ),
+                  ),
+                ],
+              ),
+              _Card(
+                children: [
+                  _SwitchTile(
+                    icon: Icons.cloud_off,
+                    title: 'Masquer les chaînes indisponibles',
+                    subtitle: 'Testées en Wi-Fi quand elles s’affichent',
+                    value: availability.hideUnavailable,
+                    onChanged: availability.saveHideUnavailable,
+                  ),
+                ],
+              ),
+              const UpdateCard(),
+              _Card(
+                children: [
+                  _Tile(
+                    icon: Icons.system_update,
+                    title: 'Zappio ${context.updates.installedName}',
+                    subtitle: 'Rechercher une mise à jour',
+                    trailing: _RoundButton(
+                      tooltip: 'Rechercher une mise à jour',
+                      icon: Icons.refresh,
+                      busy: _checkingUpdates,
+                      onPressed: _checkUpdates,
+                    ),
+                  ),
+                  _SwitchTile(
+                    icon: Icons.troubleshoot,
+                    title: 'Mode diagnostic',
+                    subtitle: 'Comprendre une chaîne qui ne se lance pas',
+                    value: _catalog.debug,
+                    onChanged: _catalog.saveDebug,
+                  ),
+                  _Tile(
+                    icon: Icons.info_outline,
+                    title: 'Licences',
+                    onTap: () => showLicensePage(
+                      context: context,
+                      applicationName: 'Zappio',
+                      applicationVersion: context.updates.installedName,
+                    ),
+                    trailing: _chevron,
+                  ),
+                ],
+              ),
+            ],
           ),
         ],
       ),
@@ -210,52 +172,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
     child: Icon(Icons.chevron_right, color: ZColors.muted),
   );
 
-  Widget _buildPhoneLink(PhoneLink link) => ListenableBuilder(
-    listenable: link,
-    builder: (context, _) => _Card(
-      children: [
-        _Tile(
-          icon: Icons.connected_tv,
-          title: switch (link.count) {
-            0 => 'Connecter une télé',
-            1 => 'Télé connectée',
-            final count => '$count télés connectées',
-          },
-          subtitle: link.count == 0
-              ? 'Y retrouver sources, favoris et vidéos commencées'
-              : link.hasFailed
-              ? 'Le dernier envoi a échoué, il sera retenté'
-              : 'Favoris et vidéos commencées se suivent dans les deux sens',
-          onTap: () => link.count == 0
-              ? connectTv(context, link)
-              : showTvs(context, link),
-          trailing: _chevron,
-        ),
-      ],
-    ),
+  Widget _buildPhoneLink(PhoneLink link) => _Card(
+    children: [
+      _Tile(
+        icon: Icons.connected_tv,
+        title: switch (link.count) {
+          0 => 'Connecter une télé',
+          1 => 'Télé connectée',
+          final count => '$count télés connectées',
+        },
+        subtitle: link.count == 0
+            ? 'Y retrouver sources, favoris et vidéos commencées'
+            : link.hasFailed
+            ? 'Le dernier envoi a échoué, il sera retenté'
+            : 'Favoris et vidéos commencées se suivent dans les deux sens',
+        onTap: () =>
+            link.count == 0 ? connectTv(context, link) : showTvs(context, link),
+        trailing: _chevron,
+      ),
+    ],
   );
 
-  Widget _buildTvLink(TvLink link) => ListenableBuilder(
-    listenable: link,
-    builder: (context, _) => _Card(
-      children: [
-        _Tile(
-          icon: Icons.phonelink,
-          title: link.isLinked
-              ? 'Téléphone connecté'
-              : 'Connecter mon téléphone',
-          subtitle: !link.isLinked
-              ? 'Y reprendre ses sources, favoris et vidéos commencées'
-              : link.receivedAt == null
-              ? 'En attente de ses données'
-              : 'Dernier changement reçu : ${shortDate(link.receivedAt!)}',
-          onTap: () => link.isLinked
-              ? _confirmUnlink(link)
-              : TvConnectPage.open(context, link),
-          trailing: _chevron,
-        ),
-      ],
-    ),
+  Widget _buildTvLink(TvLink link) => _Card(
+    children: [
+      _Tile(
+        icon: Icons.phonelink,
+        title: link.isLinked ? 'Téléphone connecté' : 'Connecter mon téléphone',
+        subtitle: !link.isLinked
+            ? 'Y reprendre ses sources, favoris et vidéos commencées'
+            : link.receivedAt == null
+            ? 'En attente de ses données'
+            : 'Dernier changement reçu : ${shortDate(link.receivedAt!)}',
+        onTap: () => link.isLinked
+            ? _confirmUnlink(link)
+            : TvConnectPage.open(context, link),
+        trailing: _chevron,
+      ),
+    ],
   );
 
   Future<void> _confirmUnlink(TvLink link) async {
@@ -272,7 +225,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _showSource(PlaylistSource source) => showSource(
     context,
-    _catalog,
     source,
     detail: _describe(source),
     onExplore: () {
@@ -334,10 +286,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   String _describe(PlaylistSource source) => [
-    if (source.count > 0)
-      '${thousands(source.count)} chaîne${source.count > 1 ? 's' : ''}',
-    if (source.videos > 0)
-      '${thousands(source.videos)} vidéo${source.videos > 1 ? 's' : ''}',
+    if (source.count > 0) counted(source.count, 'chaîne'),
+    if (source.videos > 0) counted(source.videos, 'vidéo'),
     if (source.url == null)
       'fichier'
     else if (_catalog.isUnreachable(source))
@@ -388,8 +338,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       TextSpan(
                         text: channels == 0
-                            ? '  vidéo${videos > 1 ? 's' : ''}'
-                            : '  chaîne${channels > 1 ? 's' : ''}',
+                            ? '  ${plural(videos, 'vidéo')}'
+                            : '  ${plural(channels, 'chaîne')}',
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w600,
@@ -402,7 +352,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(
                   [
                     if (channels > 0 && videos > 0)
-                      'et ${thousands(videos)} vidéo${videos > 1 ? 's' : ''}',
+                      'et ${counted(videos, 'vidéo')}',
                     active > 1
                         ? '$active sources réunies, sans doublon'
                         : 'Ajoutez d’autres sources, elles seront réunies',
@@ -445,9 +395,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       tooltip: 'Importer une adresse',
                       icon: Icons.link,
                       label: 'Adresse',
-                      onPressed: loading
-                          ? null
-                          : () => importFromUrl(context, _catalog),
+                      onPressed: loading ? null : () => importFromUrl(context),
                     ),
                   ),
                   Expanded(
@@ -455,9 +403,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       tooltip: 'Importer un fichier',
                       icon: Icons.folder_open,
                       label: 'Fichier',
-                      onPressed: loading
-                          ? null
-                          : () => importFromFile(context, _catalog),
+                      onPressed: loading ? null : () => importFromFile(context),
                     ),
                   ),
                 ],
@@ -595,6 +541,38 @@ class _Tile extends StatelessWidget {
           const SizedBox(width: 8),
           trailing,
         ],
+      ),
+    ),
+  );
+}
+
+/// Réglage à deux états, que toute la ligne fait basculer.
+class _SwitchTile extends StatelessWidget {
+  const _SwitchTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: _Tile(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      onTap: () => onChanged(!value),
+      trailing: Switch(
+        value: value,
+        inactiveThumbColor: ZColors.muted,
+        onChanged: onChanged,
       ),
     ),
   );

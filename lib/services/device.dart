@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 
 /// `network` décrit la connexion pour le diagnostic.
 typedef DeviceState = ({bool wifi, String network, int freeBytes});
@@ -15,19 +14,6 @@ Future<bool> readIsTv() async {
   } on PlatformException {
     return false;
   }
-}
-
-/// Dit aux écrans communs au téléphone et à la télé où ils se trouvent.
-class DeviceScope extends InheritedWidget {
-  const DeviceScope({super.key, required this.isTv, required super.child});
-
-  final bool isTv;
-
-  static bool isTvOf(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<DeviceScope>()?.isTv ?? false;
-
-  @override
-  bool updateShouldNotify(DeviceScope oldWidget) => isTv != oldWidget.isTv;
 }
 
 /// Appelle [onLink] pour chaque adresse qui ouvre Zappio, y compris celle qui

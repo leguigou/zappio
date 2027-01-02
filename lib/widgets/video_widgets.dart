@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
 import '../services/catalog.dart';
 import '../services/labels.dart';
@@ -15,16 +16,12 @@ class VideoImage extends StatefulWidget {
     super.key,
     required this.url,
     required this.name,
-    required this.catalog,
     required this.size,
     this.fill = false,
   });
 
   final Uri? url;
   final String name;
-
-  /// Retient le format de l'image.
-  final Catalog catalog;
 
   /// Plus grand côté affiché, pour ne pas charger une image trop grande.
   final double size;
@@ -94,7 +91,7 @@ class _VideoImageState extends State<VideoImage> {
   }
 
   void _onImage(ImageInfo image, bool _) {
-    widget.catalog.savePoster(widget.url!, _ratio(image) <= _poster);
+    context.read<Catalog>()!.savePoster(widget.url!, _ratio(image) <= _poster);
     setState(() {
       _image?.dispose();
       _image = image;
@@ -166,7 +163,6 @@ class VideoCard extends StatelessWidget {
   const VideoCard({
     super.key,
     required this.item,
-    required this.catalog,
     required this.width,
     required this.onTap,
     this.poster = false,
@@ -174,7 +170,6 @@ class VideoCard extends StatelessWidget {
   });
 
   final LibraryItem item;
-  final Catalog catalog;
   final double width;
   final VoidCallback onTap;
 
@@ -213,16 +208,14 @@ class VideoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final catalog = context.catalog;
     final item = this.item;
     final video = switch (item) {
       SingleVideo(:final video) => video,
       Show() => null,
     };
     final progress = video == null ? null : catalog.progressOf(video);
-    final (title, detail) = switch (item) {
-      Show(:final episodes) => (item.name, episodeCount(episodes.length)),
-      SingleVideo(:final video) => _describe(video),
-    };
+    final (title, detail) = describeItem(catalog, item, resume: resume);
     return Semantics(
       button: true,
       label: [title, detail].where((t) => t.isNotEmpty).join(', '),
@@ -246,7 +239,6 @@ class VideoCard extends StatelessWidget {
                       VideoImage(
                         url: item.image,
                         name: item.name,
-                        catalog: catalog,
                         size: poster ? width / _ratioOf(true) : width,
                       ),
                       if (resume)
@@ -290,22 +282,49 @@ class VideoCard extends StatelessWidget {
       ),
     );
   }
-
-  (String, String) _describe(Channel video) {
-    final duration = catalog.durationOf(video);
-    if (!resume) {
-      return (video.name, duration == null ? '' : videoLength(duration));
-    }
-    final show = catalog.library.showOf(video);
-    return (
-      show?.name ?? video.name,
-      [
-        ?catalog.library.episodeOf(video)?.code,
-        ?timeLeft(catalog, video),
-      ].join(' · '),
-    );
-  }
 }
+
+/// Titre et précision d'une vignette. [resume] : pour reprendre la lecture,
+/// l'épisode et le temps restant comptent plus que la durée.
+(String, String) describeItem(
+  Catalog catalog,
+  LibraryItem item, {
+  bool resume = false,
+}) {
+  if (item is! SingleVideo) {
+    return (item.name, counted((item as Show).episodes.length, 'épisode'));
+  }
+  final video = item.video;
+  final duration = catalog.durationOf(video);
+  if (!resume) {
+    return (video.name, duration == null ? '' : videoLength(duration));
+  }
+  return (
+    catalog.library.titleOf(video),
+    [
+      ?catalog.library.episodeOf(video)?.code,
+      ?timeLeft(catalog, video),
+    ].join(' · '),
+  );
+}
+
+/// « Action · 1 h 42 · Déjà vue ».
+String videoDetails(Catalog catalog, Channel video, {String? quality}) {
+  final duration = catalog.durationOf(video);
+  return [
+    ...video.categories.map(categoryLabel),
+    if (duration != null) videoLength(duration),
+    ?quality,
+    if (catalog.positionOf(video) == null && catalog.isWatched(video))
+      'Déjà vue',
+  ].join(' · ');
+}
+
+/// « 2 saisons · 16 épisodes ».
+String showDetails(Show show) => [
+  counted(show.seasons.length, 'saison'),
+  counted(show.episodes.length, 'épisode'),
+].join(' · ');
 
 /// « reste 48 min », si la vidéo est commencée et sa durée connue.
 String? timeLeft(Catalog catalog, Channel video) {
@@ -320,14 +339,12 @@ class VideoRow extends StatelessWidget {
   const VideoRow({
     super.key,
     required this.video,
-    required this.catalog,
     required this.onTap,
     this.poster = false,
     this.active = false,
   });
 
   final Channel video;
-  final Catalog catalog;
   final VoidCallback onTap;
 
   /// L'image est une affiche, en hauteur. Le même pour toute la liste.
@@ -336,6 +353,7 @@ class VideoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final catalog = context.catalog;
     final episode = catalog.library.episodeOf(video);
     final progress = catalog.progressOf(video);
     final watched = progress == null && catalog.isWatched(video);
@@ -367,7 +385,6 @@ class VideoRow extends StatelessWidget {
                     child: VideoImage(
                       url: video.logo,
                       name: title,
-                      catalog: catalog,
                       size: poster ? 96 : 112,
                     ),
                   ),

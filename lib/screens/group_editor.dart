@@ -1,13 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../services/catalog.dart';
+import '../scope.dart';
 import '../theme.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/sheets.dart';
 
 /// Demande un nom, crée le groupe, puis propose d'y ranger des favoris.
 /// Renvoie le nom du groupe, ou `null` si l'utilisateur renonce.
-Future<String?> createGroup(BuildContext context, Catalog catalog) async {
+Future<String?> createGroup(BuildContext context) async {
+  final catalog = context.catalog;
   final name = await askText(
     context,
     title: 'Nouveau groupe',
@@ -22,24 +23,18 @@ Future<String?> createGroup(BuildContext context, Catalog catalog) async {
   );
   if (name == null) return null;
   await catalog.createGroup(name);
-  if (context.mounted) await editGroup(context, catalog, name);
+  if (context.mounted) await editGroup(context, name);
   return name;
 }
 
 /// Choix des favoris d'un groupe, et suppression du groupe.
-Future<void> editGroup(
-  BuildContext context,
-  Catalog catalog,
-  String group,
-) => showSheet(
-  context,
-  (sheet) => FractionallySizedBox(
-    heightFactor: 0.75,
-    child: ListenableBuilder(
-      listenable: catalog,
-      builder: (context, _) {
-        final favorites = catalog.favoriteChannels();
-        return Column(
+Future<void> editGroup(BuildContext context, String group) =>
+    showSheet(context, (sheet) {
+      final catalog = sheet.catalog;
+      final favorites = catalog.favoriteChannels();
+      return FractionallySizedBox(
+        heightFactor: 0.75,
+        child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 8, 8),
@@ -101,8 +96,6 @@ Future<void> editGroup(
               ),
             ),
           ],
-        );
-      },
-    ),
-  ),
-);
+        ),
+      );
+    });

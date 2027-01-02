@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../services/device.dart';
 
 /// Demande une confirmation. `false` si l'on renonce.
@@ -17,7 +18,7 @@ Future<bool> confirm(
         actions: [
           TextButton(
             // La télécommande part du choix sans conséquence.
-            autofocus: DeviceScope.isTvOf(context),
+            autofocus: context.isTv,
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Annuler'),
           ),
@@ -42,7 +43,7 @@ Future<String?> askText(
   bool url = false,
   String? Function(String text)? check,
 }) async {
-  if (!DeviceScope.isTvOf(context)) {
+  if (!context.isTv) {
     return showDialog<String>(
       context: context,
       builder: (_) => _TextDialog(

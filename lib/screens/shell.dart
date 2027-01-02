@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
-import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/device.dart';
 import '../services/device_link.dart';
@@ -16,7 +16,6 @@ import '../services/updates.dart';
 import '../services/video_library.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
-import '../widgets/link_scope.dart';
 import 'connect_tv.dart';
 import 'diagnostic_sheet.dart';
 import 'explore_tab.dart';
@@ -27,7 +26,8 @@ import 'playlist_actions.dart';
 import 'programme_tab.dart';
 import 'recents_page.dart';
 import 'search_page.dart';
-import 'videos_tab.dart';
+import 'videos/video_routes.dart';
+import 'videos/videos_tab.dart';
 
 enum _Tab {
   live('Direct', Icons.live_tv),
@@ -44,32 +44,24 @@ enum _Tab {
 
 /// Ossature de l'application : onglets, navigation et lecteur par-dessus.
 class Shell extends StatefulWidget {
-  const Shell({
-    super.key,
-    required this.catalog,
-    required this.guide,
-    required this.updates,
-    required this.availability,
-  });
-
-  final Catalog catalog;
-  final Guide guide;
-  final Updates updates;
-  final Availability availability;
+  const Shell({super.key});
 
   @override
   State<Shell> createState() => _ShellState();
 }
 
 class _ShellState extends State<Shell> {
+  late final Catalog _catalog;
   late final _session = newSession(
     catalog: _catalog,
-    availability: widget.availability,
+    availability: context.read()!,
     pauses: _pauses,
   );
 
   /// Dossier temporaire de l'application, où vont les directs en pause.
   final _pauses = Directory('${Directory.systemTemp.path}/zappio-pauses');
+  late final Guide _guide;
+  late final Updates _updates;
   late final PictureInPicture _pip;
   late final AppLifecycleListener _lifecycle;
   final _videos = GlobalKey<NavigatorState>();
@@ -82,14 +74,16 @@ class _ShellState extends State<Shell> {
   bool _searching = false;
   final _found = GlobalKey<NavigatorState>();
 
-  Catalog get _catalog => widget.catalog;
   late final PhoneLink? _link;
   VoidCallback? _stopLinks;
 
   @override
   void initState() {
     super.initState();
-    _link = LinkScope.of(context)?.phone;
+    _catalog = context.read()!;
+    _guide = context.read()!;
+    _link = context.read();
+    _updates = context.read()!;
     // Reste d'une fermeture brutale pendant une pause.
     _pauses.delete(recursive: true).ignore();
     _pip = PictureInPicture(
@@ -108,7 +102,7 @@ class _ShellState extends State<Shell> {
       onHide: () => _link?.pause(),
     );
     // Sans réseau, on cherchera au prochain lancement.
-    widget.updates.check().ignore();
+    _updates.check().ignore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       runLoading(context, _loadPlaylist);
@@ -137,7 +131,7 @@ class _ShellState extends State<Shell> {
   /// Inutile de télécharger le guide avant d'avoir des chaînes.
   void _startGuide() {
     if (_catalog.playlist == null) return;
-    widget.guide
+    _guide
       ..follow(_catalog.channels)
       ..start();
   }
@@ -149,7 +143,7 @@ class _ShellState extends State<Shell> {
     _catalog
       ..removeListener(_startGuide)
       ..removeListener(_applyDebug);
-    widget.guide.stop();
+    _guide.stop();
     _lifecycle.dispose();
     _pip.dispose();
     _session.dispose();
@@ -169,22 +163,20 @@ class _ShellState extends State<Shell> {
     _session.open(channel, fromStart: fromStart);
   }
 
-  void _showVideos(PlaylistSource source) {
+  /// L'onglet Vidéos, ramené à son accueil.
+  BuildContext _showLibrary() {
     _goTo(_Tab.videos);
-    VideosTab.showVideos(
-      _videos.currentState!,
-      _catalog,
-      _play,
-      title: source.label,
-      videos: () => _catalog.videosOf(source),
-    );
+    return (_videos.currentState!..popUntil((r) => r.isFirst)).context;
   }
 
-  void _openVideo(LibraryItem item) {
-    _goTo(_Tab.videos);
-    final navigator = _videos.currentState!..popUntil((route) => route.isFirst);
-    VideosTab.openItem(navigator.context, _catalog, _play, item);
-  }
+  void _showVideos(PlaylistSource source) => openVideos(
+    _showLibrary(),
+    _play,
+    title: source.label,
+    items: (catalog) => catalog.library.itemsOf(catalog.videosOf(source)),
+  );
+
+  void _openVideo(LibraryItem item) => openItem(_showLibrary(), _play, item);
 
   /// La recherche, unique, passe devant le lecteur s'il est ouvert.
   void _openSearch() {
@@ -218,7 +210,7 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([_catalog, _session]),
     builder: (context, _) {
-      if (_catalog.playlist == null) return _Welcome(catalog: _catalog);
+      if (_catalog.playlist == null) return const _Welcome();
       final current = _session.channel;
       // Sans vidéo, l'onglet n'aurait rien à montrer.
       final tabs = [
@@ -259,15 +251,12 @@ class _ShellState extends State<Shell> {
                         children: [
                           if (_showsRecents)
                             RecentsPage(
-                              catalog: _catalog,
                               current: current,
                               onPlay: _play,
                               onBack: _back,
                             )
                           else
                             LiveTab(
-                              catalog: _catalog,
-                              updates: widget.updates,
                               onPlay: _play,
                               onExplore: () => _goTo(
                                 _catalog.channels.isEmpty
@@ -282,17 +271,12 @@ class _ShellState extends State<Shell> {
                             ),
                           // Recréé à chaque ouverture, pour revenir à maintenant.
                           if (_tab == _Tab.programme)
-                            ProgrammeTab(catalog: _catalog, onPlay: _play)
+                            ProgrammeTab(onPlay: _play)
                           else
                             const SizedBox.shrink(),
-                          ExploreTab(
-                            catalog: _catalog,
-                            current: current,
-                            onPlay: _play,
-                          ),
+                          ExploreTab(current: current, onPlay: _play),
                           if (tabs.contains(_Tab.videos))
                             VideosTab(
-                              catalog: _catalog,
                               navigator: _videos,
                               onPlay: _play,
                               onSearch: _openSearch,
@@ -300,7 +284,6 @@ class _ShellState extends State<Shell> {
                           else
                             const SizedBox.shrink(),
                           FavoritesTab(
-                            catalog: _catalog,
                             current: current,
                             onPlay: _play,
                             onOpen: _openVideo,
@@ -311,7 +294,6 @@ class _ShellState extends State<Shell> {
                     if (_searching)
                       SearchLayer(
                         navigator: _found,
-                        catalog: _catalog,
                         onPlay: _play,
                         onShowChannels: (query) {
                           _catalog
@@ -329,14 +311,10 @@ class _ShellState extends State<Shell> {
               if (current != null)
                 PlayerPanel(
                   session: _session,
-                  catalog: _catalog,
                   onSearch: _openSearch,
                   onPictureInPicture: _pip.enter,
-                  onDiagnostic: () => showDiagnostic(
-                    context,
-                    _session,
-                    widget.updates.installedName,
-                  ),
+                  onDiagnostic: () =>
+                      showDiagnostic(context, _session, _updates.installedName),
                 ),
             ],
           ),
@@ -370,9 +348,7 @@ class _ShellState extends State<Shell> {
 
 /// Premier lancement : aucune playlist importée.
 class _Welcome extends StatelessWidget {
-  const _Welcome({required this.catalog});
-
-  final Catalog catalog;
+  const _Welcome();
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -391,7 +367,7 @@ class _Welcome extends StatelessWidget {
                   style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 32),
-                if (catalog.loading) ...[
+                if (context.catalog.loading) ...[
                   const CircularProgressIndicator(),
                   const SizedBox(height: 16),
                   const Text('Chargement des chaînes…'),
@@ -403,13 +379,13 @@ class _Welcome extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   FilledButton.icon(
-                    onPressed: () => importFromUrl(context, catalog),
+                    onPressed: () => importFromUrl(context),
                     icon: const Icon(Icons.link),
                     label: const Text('Importer une adresse'),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: () => importFromFile(context, catalog),
+                    onPressed: () => importFromFile(context),
                     icon: const Icon(Icons.folder_open),
                     label: const Text('Importer un fichier'),
                   ),

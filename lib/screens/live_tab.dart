@@ -1,26 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
-import '../services/availability.dart';
-import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/playlist_repository.dart';
-import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/update_card.dart';
 import 'group_editor.dart';
 import 'settings_screen.dart';
-import 'videos_tab.dart';
 
 /// Accueil : les favoris en grille, filtrables par groupe, puis ce qui passe
 /// en ce moment sur les autres chaînes.
 class LiveTab extends StatefulWidget {
   const LiveTab({
     super.key,
-    required this.catalog,
-    required this.updates,
     required this.onPlay,
     required this.onExplore,
     required this.onSearch,
@@ -29,8 +24,6 @@ class LiveTab extends StatefulWidget {
     required this.onEditFavorites,
   });
 
-  final Catalog catalog;
-  final Updates updates;
   final ValueChanged<Channel> onPlay;
   final VoidCallback onExplore;
   final VoidCallback onSearch;
@@ -46,24 +39,24 @@ class _LiveTabState extends State<LiveTab> {
   String? _group;
 
   Future<void> _createGroup() async {
-    final name = await createGroup(context, widget.catalog);
+    final name = await createGroup(context);
     if (name != null && mounted) setState(() => _group = name);
   }
 
   @override
   Widget build(BuildContext context) {
-    final catalog = widget.catalog;
+    final catalog = context.catalog;
     // Le groupe affiché a pu être supprimé entre-temps.
     final group = catalog.groups.contains(_group) ? _group : null;
     final channels = catalog.favoriteChannels(group: group);
     final recents = catalog.recents;
-    final guide = GuideScope.of(context);
+    final guide = context.guide;
     final airing = group != null
         ? const <Channel>[]
         : [
-            for (final channel in AvailabilityScope.of(
-              context,
-            ).shown(guide.covered(catalog.channels)))
+            for (final channel in context.availability.shown(
+              guide.covered(catalog.channels),
+            ))
               if (!catalog.isFavorite(channel) &&
                   guide.current(channel) != null)
                 channel,
@@ -94,8 +87,6 @@ class _LiveTabState extends State<LiveTab> {
                       icon: const Icon(Icons.settings_outlined),
                       onPressed: () => SettingsScreen.open(
                         context,
-                        catalog,
-                        widget.updates,
                         onExplore: widget.onExplore,
                         onShowVideos: widget.onShowVideos,
                       ),
@@ -103,7 +94,7 @@ class _LiveTabState extends State<LiveTab> {
                   ],
                 ),
               ),
-              UpdateCard(updates: widget.updates),
+              const UpdateCard(),
               if (recents.isNotEmpty) ...[
                 SectionTitle('Récentes', onSeeAll: widget.onShowRecents),
                 _RecentRow(channels: recents, onPlay: widget.onPlay),
@@ -128,7 +119,7 @@ class _LiveTabState extends State<LiveTab> {
                     PillChip(
                       selected: name == group,
                       onTap: () => setState(() => _group = name),
-                      onLongPress: () => editGroup(context, catalog, name),
+                      onLongPress: () => editGroup(context, name),
                       child: Text(name),
                     ),
                   PillChip(
@@ -167,11 +158,7 @@ class _LiveTabState extends State<LiveTab> {
                               itemBuilder: (_, index) => ChannelRow(
                                 channel: airing[index],
                                 onTap: () => widget.onPlay(airing[index]),
-                                trailing: FavoriteButton(
-                                  isFavorite: false,
-                                  onPressed: () =>
-                                      catalog.toggleFavorite(airing[index]),
-                                ),
+                                trailing: FavoriteButton(airing[index]),
                               ),
                             ),
                           ],
@@ -211,7 +198,7 @@ class _LiveTabState extends State<LiveTab> {
     );
   }
 
-  Widget _buildEmpty(String? group) => widget.catalog.channels.isEmpty
+  Widget _buildEmpty(String? group) => context.catalog.channels.isEmpty
       ? EmptyState(
           icon: Icons.video_library_outlined,
           message: 'Vos sources ne contiennent que des vidéos.',
@@ -235,7 +222,7 @@ class _LiveTabState extends State<LiveTab> {
           icon: Icons.folder_outlined,
           message: 'Ce groupe est vide.',
           action: FilledButton(
-            onPressed: () => editGroup(context, widget.catalog, group),
+            onPressed: () => editGroup(context, group),
             child: const Text('Choisir des chaînes'),
           ),
         );

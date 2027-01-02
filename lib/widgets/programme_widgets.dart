@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
 import '../models/programme.dart';
 import '../services/guide.dart';
@@ -22,7 +23,7 @@ class ProgrammeProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: LinearProgressIndicator(
-      value: programme.progressAt(GuideScope.of(context).now()),
+      value: programme.progressAt(context.guide.now()),
       minHeight: height,
       borderRadius: BorderRadius.circular(height),
       backgroundColor: ZColors.outline,
@@ -39,7 +40,7 @@ class ProgrammeSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final guide = GuideScope.of(context);
+    final guide = context.guide;
     final current = guide.current(channel);
     if (current == null) return const SizedBox.shrink();
     final next = guide.upcoming(channel, limit: 2).skip(1).firstOrNull;
@@ -96,7 +97,7 @@ class ProgrammeSummary extends StatelessWidget {
 
 /// Tout le programme à venir de la chaîne, jour par jour.
 Future<void> showProgrammes(BuildContext context, Channel channel) {
-  final guide = GuideScope.of(context);
+  final guide = context.guide;
   final programmes = guide.upcoming(channel);
   final now = guide.now();
   String day(int index) => dayLabel(programmes[index].start, now);
@@ -149,7 +150,7 @@ Future<void> showProgramme(
   Programme programme, {
   VoidCallback? onWatch,
 }) {
-  final now = GuideScope.read(context).now();
+  final now = context.read<Guide>()!.now();
   final airing = !programme.start.isAfter(now) && programme.stop.isAfter(now);
   final details = [?programme.subtitle, ?programme.category].join(' · ');
   final episode = episodeLabel(programme);

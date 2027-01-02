@@ -145,6 +145,42 @@ class TabTitle extends StatelessWidget {
   );
 }
 
+/// Titre d'une rangée, avec « Tout voir » si elle ne montre pas tout.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.onSeeAll});
+
+  final String text;
+  final VoidCallback? onSeeAll;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 20, right: 8, top: 10),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+            ),
+          ),
+          if (onSeeAll != null)
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: ZColors.muted),
+              onPressed: onSeeAll,
+              child: const Row(
+                children: [Text('Tout voir'), Icon(Icons.chevron_right)],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Pastille de filtre ou de groupe, citron quand elle est active.
 class PillChip extends StatelessWidget {
   const PillChip({

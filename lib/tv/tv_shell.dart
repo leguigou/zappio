@@ -3,19 +3,23 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
+import '../services/device_link.dart';
 import '../models/channel.dart';
 import '../screens/diagnostic_sheet.dart';
 import '../screens/playlist_actions.dart';
 import '../screens/settings_screen.dart';
-import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/guide.dart';
 import '../services/session_factory.dart';
 import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
-import '../widgets/link_scope.dart';
-import 'tv_pages.dart';
+import 'pages/tv_channels_page.dart';
+import 'pages/tv_live_page.dart';
+import 'pages/tv_nav.dart';
+import 'pages/tv_search_page.dart';
+import 'pages/tv_videos_page.dart';
 import 'tv_player.dart';
 import 'tv_widgets.dart';
 
@@ -40,30 +44,22 @@ typedef _Open = ({WidgetBuilder page, FocusNode? before});
 /// Tout est dans la même portée de sélection, sans `Navigator` par page : les
 /// flèches passent ainsi librement du menu au contenu.
 class TvShell extends StatefulWidget {
-  const TvShell({
-    super.key,
-    required this.catalog,
-    required this.guide,
-    required this.updates,
-    required this.availability,
-  });
-
-  final Catalog catalog;
-  final Guide guide;
-  final Updates updates;
-  final Availability availability;
+  const TvShell({super.key});
 
   @override
   State<TvShell> createState() => _TvShellState();
 }
 
-class _TvShellState extends State<TvShell> {
+class _TvShellState extends State<TvShell> implements TvNav {
   final _pauses = Directory('${Directory.systemTemp.path}/zappio-pauses');
+  late final Catalog _catalog;
   late final _session = newSession(
     catalog: _catalog,
-    availability: widget.availability,
+    availability: context.read()!,
     pauses: _pauses,
   );
+  late final Guide _guide;
+  late final Updates _updates;
   late final AppLifecycleListener _lifecycle;
   final _menu = {for (final s in _Section.values) s: FocusNode()};
   final _player = GlobalKey<TvPlayerState>();
@@ -79,19 +75,22 @@ class _TvShellState extends State<TvShell> {
   /// Ce qui était choisi avant d'ouvrir le lecteur.
   FocusNode? _beforePlayer;
 
-  Catalog get _catalog => widget.catalog;
-  late final _link = LinkScope.of(context)?.tv;
+  late final TvLink? _link;
 
   @override
   void initState() {
     super.initState();
+    _catalog = context.read()!;
+    _guide = context.read()!;
+    _link = context.read();
+    _updates = context.read()!;
     _pauses.delete(recursive: true).ignore();
     _catalog.addListener(_onCatalog);
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _catalog.refreshIfOld().ignore();
         // Une télé reste souvent allumée des semaines.
-        widget.updates.check().ignore();
+        _updates.check().ignore();
         _link?.start();
       },
       // La touche Accueil de la télécommande ne doit pas laisser le son.
@@ -100,7 +99,7 @@ class _TvShellState extends State<TvShell> {
         _link?.start();
       },
     );
-    widget.updates.check().ignore();
+    _updates.check().ignore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) runLoading(context, _load);
     });
@@ -117,7 +116,7 @@ class _TvShellState extends State<TvShell> {
   void _onCatalog() {
     if (_catalog.playlist == null) return;
     _session.debug = _catalog.debug;
-    widget.guide
+    _guide
       ..follow(_catalog.channels)
       ..start();
   }
@@ -125,7 +124,7 @@ class _TvShellState extends State<TvShell> {
   @override
   void dispose() {
     _catalog.removeListener(_onCatalog);
-    widget.guide.stop();
+    _guide.stop();
     _lifecycle.dispose();
     _session.dispose();
     for (final node in _menu.values) {
@@ -147,20 +146,13 @@ class _TvShellState extends State<TvShell> {
     if (section == _Section.settings) {
       SettingsScreen.open(
         context,
-        _catalog,
-        widget.updates,
         margin: tvMargin,
         onExplore: () => _select(_Section.channels),
         onShowVideos: (source) {
           _select(_Section.videos);
-          _open(
-            (_) => TvShelfPage(
-              title: source.label,
-              items: () => _catalog.library.itemsOf(_catalog.videosOf(source)),
-              catalog: _catalog,
-              onPlay: _play,
-              onOpen: _open,
-            ),
+          openVideos(
+            source.label,
+            (catalog) => catalog.library.itemsOf(catalog.videosOf(source)),
           );
         },
       );
@@ -172,10 +164,12 @@ class _TvShellState extends State<TvShell> {
     });
   }
 
-  void _open(WidgetBuilder page) =>
+  @override
+  void open(WidgetBuilder page) =>
       setState(() => _pages.add((page: page, before: _focused)));
 
-  void _play(
+  @override
+  void play(
     Channel channel, {
     List<Channel> list = const [],
     bool fromStart = false,
@@ -248,14 +242,10 @@ class _TvShellState extends State<TvShell> {
                 TvPlayer(
                   key: _player,
                   session: _session,
-                  catalog: _catalog,
                   onZap: _zap,
                   onClose: _closePlayer,
-                  onDiagnostic: () => showDiagnostic(
-                    context,
-                    _session,
-                    widget.updates.installedName,
-                  ),
+                  onDiagnostic: () =>
+                      showDiagnostic(context, _session, _updates.installedName),
                 ),
             ],
           ),
@@ -291,7 +281,7 @@ class _TvShellState extends State<TvShell> {
           // défiler par-dessus le menu.
           child: ClipRect(
             child: _catalog.playlist == null
-                ? _TvWelcome(catalog: _catalog)
+                ? const _TvWelcome()
                 : Stack(
                     fit: StackFit.expand,
                     children: [
@@ -317,18 +307,10 @@ class _TvShellState extends State<TvShell> {
   );
 
   Widget _buildSection(BuildContext context) => switch (_section) {
-    _Section.channels => TvChannelsPage(catalog: _catalog, onPlay: _play),
-    _Section.videos => TvVideosPage(
-      catalog: _catalog,
-      onPlay: _play,
-      onOpen: _open,
-    ),
-    _Section.search => TvSearchPage(
-      catalog: _catalog,
-      onPlay: _play,
-      onOpen: _open,
-    ),
-    _ => TvLivePage(catalog: _catalog, updates: widget.updates, onPlay: _play),
+    _Section.channels => TvChannelsPage(nav: this),
+    _Section.videos => TvVideosPage(nav: this),
+    _Section.search => TvSearchPage(nav: this),
+    _ => TvLivePage(nav: this),
   };
 
   Widget _buildMenu() => Container(
@@ -390,9 +372,7 @@ class _TvShellState extends State<TvShell> {
 }
 
 class _TvWelcome extends StatelessWidget {
-  const _TvWelcome({required this.catalog});
-
-  final Catalog catalog;
+  const _TvWelcome();
 
   @override
   Widget build(BuildContext context) => Center(
@@ -401,7 +381,7 @@ class _TvWelcome extends StatelessWidget {
       spacing: 20,
       children: [
         const ZappioLogo(),
-        if (catalog.loading) ...[
+        if (context.catalog.loading) ...[
           const CircularProgressIndicator(),
           const Text('Chargement des chaînes…'),
         ] else
@@ -409,7 +389,7 @@ class _TvWelcome extends StatelessWidget {
             icon: Icons.link,
             text: 'Importer une adresse',
             selected: true,
-            onTap: () => importFromUrl(context, catalog),
+            onTap: () => importFromUrl(context),
           ),
       ],
     ),

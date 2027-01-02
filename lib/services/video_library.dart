@@ -44,6 +44,11 @@ class Show extends LibraryItem {
 
   List<int> get seasons => {for (final e in episodes) e.season}.toList();
 
+  List<Episode> episodesOf(int season) => [
+    for (final episode in episodes)
+      if (episode.season == season) episode,
+  ];
+
   /// L'épisode qui suit [episode]. Une autre version du même épisode, en
   /// version originale par exemple, n'est pas une suite.
   Episode? after(Episode episode) =>
@@ -128,6 +133,16 @@ class VideoLibrary {
   }
 
   final List<Channel> videos;
+
+  /// Toutes les vidéos, chaque série n'apparaissant qu'une fois.
+  List<LibraryItem> get all => itemsOf(videos);
+
+  /// Nom à afficher pour une vidéo : celui de sa série, si elle en a une.
+  String titleOf(Channel video) => showOf(video)?.name ?? video.name;
+
+  /// Ce que contient le rayon [name], ou rien s'il a disparu.
+  List<LibraryItem> shelfItems(String name) =>
+      shelves.where((s) => s.name == name).firstOrNull?.items ?? const [];
   late final List<Shelf> shelves;
   final _shows = <String, Show>{};
   final _episodes = <String, ({Show item, Episode episode})>{};

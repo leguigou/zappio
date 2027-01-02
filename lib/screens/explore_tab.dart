@@ -1,24 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
-import '../services/availability.dart';
 import '../services/catalog.dart';
 import '../services/labels.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/channel_filter.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/facet_picker.dart';
 
 /// Toutes les chaînes de la playlist, avec recherche et filtres.
 class ExploreTab extends StatefulWidget {
-  const ExploreTab({
-    super.key,
-    required this.catalog,
-    required this.current,
-    required this.onPlay,
-  });
-
-  final Catalog catalog;
+  const ExploreTab({super.key, required this.current, required this.onPlay});
 
   /// Chaîne en cours de lecture.
   final Channel? current;
@@ -33,11 +27,12 @@ class _ExploreTabState extends State<ExploreTab> {
   final _scroll = ScrollController();
   int? _shown;
 
-  Catalog get _catalog => widget.catalog;
+  late final Catalog _catalog;
 
   @override
   void initState() {
     super.initState();
+    _catalog = context.read()!;
     _catalog.addListener(_onCatalogChanged);
   }
 
@@ -59,47 +54,10 @@ class _ExploreTabState extends State<ExploreTab> {
     }
   }
 
-  Future<void> _pickCategory() async {
-    final choice = await pickFacet(
-      context,
-      title: 'Rechercher une catégorie',
-      allLabel: 'Toutes les catégories',
-      facets: _catalog.categories,
-      selected: _catalog.category,
-    );
-    if (choice != null) _catalog.selectCategory(choice.value);
-  }
-
-  Future<void> _pickCountry() async {
-    final choice = await pickFacet(
-      context,
-      title: 'Rechercher un pays',
-      allLabel: 'Tous les pays',
-      facets: _catalog.countries,
-      selected: _catalog.country,
-      leading: countryFlag,
-    );
-    if (choice != null) _catalog.selectCountry(choice.value);
-  }
-
-  Future<void> _pickOrigin() async {
-    final choice = await pickFacet(
-      context,
-      title: 'Rechercher une source',
-      allLabel: 'Toutes les sources',
-      facets: _catalog.origins,
-      selected: _catalog.origin == null ? null : '${_catalog.origin!.id}',
-    );
-    if (choice != null) _catalog.selectOrigin(choice.value);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final availability = AvailabilityScope.of(context);
+    final availability = context.availability;
     final channels = availability.shown(_catalog.visible);
-    final country = _catalog.country;
-    final category = _catalog.category;
-    final origin = _catalog.origin;
     return SafeArea(
       bottom: false,
       child: Column(
@@ -127,29 +85,11 @@ class _ExploreTabState extends State<ExploreTab> {
           ),
           PillRow(
             children: [
-              if (_catalog.origins.length > 1)
+              for (final filter in ChannelFilter.of(_catalog))
                 PillChip(
-                  selected: origin != null,
-                  onTap: _pickOrigin,
-                  child: Text(origin?.label ?? 'Source'),
-                ),
-              if (_catalog.countries.isNotEmpty)
-                PillChip(
-                  selected: country != null,
-                  onTap: _pickCountry,
-                  child: Text(
-                    country == null
-                        ? 'Pays'
-                        : '${countryFlag(country)} ${countryLabel(country)}',
-                  ),
-                ),
-              if (_catalog.categories.isNotEmpty)
-                PillChip(
-                  selected: category != null,
-                  onTap: _pickCategory,
-                  child: Text(
-                    category == null ? 'Catégorie' : categoryLabel(category),
-                  ),
+                  selected: filter.selected != null,
+                  onTap: () => pickFacet(context, filter),
+                  child: Text(filter.label ?? filter.name),
                 ),
               PillChip(
                 tooltip: 'Masquer les chaînes indisponibles',
@@ -170,7 +110,7 @@ class _ExploreTabState extends State<ExploreTab> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
             child: Text(
-              '${channels.length} chaîne${channels.length > 1 ? 's' : ''}',
+              counted(channels.length, 'chaîne'),
               style: const TextStyle(color: ZColors.muted),
             ),
           ),
@@ -190,10 +130,7 @@ class _ExploreTabState extends State<ExploreTab> {
                         channel: channel,
                         active: channel.key == widget.current?.key,
                         onTap: () => widget.onPlay(channel),
-                        trailing: FavoriteButton(
-                          isFavorite: _catalog.isFavorite(channel),
-                          onPressed: () => _catalog.toggleFavorite(channel),
-                        ),
+                        trailing: FavoriteButton(channel),
                       );
                     },
                   ),

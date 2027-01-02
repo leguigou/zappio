@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
-import '../services/availability.dart';
-import '../services/catalog.dart';
-import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/video_library.dart';
 import '../theme.dart';
@@ -270,10 +268,8 @@ class TvChannelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = GuideScope.of(context).current(channel);
-    final unavailable = unavailableLabel(
-      AvailabilityScope.of(context).stateOf(channel),
-    );
+    final now = context.guide.current(channel);
+    final unavailable = unavailableLabel(context.availability.stateOf(channel));
     return SizedBox(
       width: width,
       height: height,
@@ -345,7 +341,6 @@ class TvVideoCard extends StatelessWidget {
   const TvVideoCard({
     super.key,
     required this.item,
-    required this.catalog,
     required this.onTap,
     this.poster = false,
     this.resume = false,
@@ -356,7 +351,6 @@ class TvVideoCard extends StatelessWidget {
   static double heightOf({required bool poster}) => (poster ? 183 : 113) + 48;
 
   final LibraryItem item;
-  final Catalog catalog;
   final bool poster;
 
   /// Montre l'épisode et le temps restant.
@@ -366,9 +360,10 @@ class TvVideoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final catalog = context.catalog;
     final width = widthOf(poster: poster);
     final height = heightOf(poster: poster);
-    final (title, detail) = _describe();
+    final (title, detail) = describeItem(context.catalog, item, resume: resume);
     final progress = switch (item) {
       SingleVideo(:final video) => catalog.progressOf(video),
       Show() => null,
@@ -392,7 +387,6 @@ class TvVideoCard extends StatelessWidget {
                     VideoImage(
                       url: item.image,
                       name: item.name,
-                      catalog: catalog,
                       size: poster ? height : width,
                     ),
                     if (progress != null)
@@ -413,28 +407,6 @@ class TvVideoCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  (String, String) _describe() {
-    switch (item) {
-      case Show(:final name, :final episodes):
-        return (
-          name,
-          '${episodes.length} épisode${episodes.length > 1 ? 's' : ''}',
-        );
-      case SingleVideo(:final video):
-        final duration = catalog.durationOf(video);
-        if (!resume) {
-          return (video.name, duration == null ? '' : videoLength(duration));
-        }
-        return (
-          catalog.library.showOf(video)?.name ?? video.name,
-          [
-            ?catalog.library.episodeOf(video)?.code,
-            ?timeLeft(catalog, video),
-          ].join(' · '),
-        );
-    }
   }
 }
 

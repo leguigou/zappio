@@ -1,8 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../services/catalog.dart';
-import '../services/device.dart';
+import '../scope.dart';
 import '../services/playlist_repository.dart';
 import '../theme.dart';
 import '../widgets/dialogs.dart';
@@ -12,12 +11,12 @@ import 'playlist_actions.dart';
 /// Ce que l'on peut faire d'une source : la renommer, la préférer, l'enlever.
 Future<void> showSource(
   BuildContext context,
-  Catalog catalog,
   PlaylistSource source, {
   required String detail,
   required VoidCallback onExplore,
   required VoidCallback onShowVideos,
 }) async {
+  final catalog = context.catalog;
   final explorable = source.enabled && catalog.channelsOf(source) > 0;
   final watchable = source.enabled && catalog.videosOf(source).isNotEmpty;
   final action = await showSheet<Future<void> Function()>(
@@ -193,7 +192,7 @@ class _AddressState extends State<_Address> {
               ),
             ),
             // Sur une télé, il n'y a nulle part où la coller.
-            if (!DeviceScope.isTvOf(context))
+            if (!context.isTv)
               IconButton(
                 tooltip: _copied ? 'Adresse copiée' : 'Copier l’adresse',
                 icon: Icon(

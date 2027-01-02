@@ -88,6 +88,7 @@ class Updates extends ChangeNotifier {
 
   /// Part téléchargée, entre 0 et 1.
   double get progress => _progress;
+  String get progressLabel => 'Téléchargement : ${(progress * 100).round()} %';
 
   /// Dernier échec de téléchargement ou d'installation.
   String? get error => _error;

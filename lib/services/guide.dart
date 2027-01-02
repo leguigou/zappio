@@ -374,16 +374,3 @@ const _tnt = [
   'CanalPlusCinema.fr',
   'PlanetePlus.fr',
 ];
-
-/// Donne accès au guide, et redessine quand l'émission en cours change.
-class GuideScope extends InheritedNotifier<Guide> {
-  const GuideScope({super.key, required Guide guide, required super.child})
-    : super(notifier: guide);
-
-  static Guide of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<GuideScope>()!.notifier!;
-
-  /// Comme [of], sans redessiner ensuite.
-  static Guide read(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<GuideScope>()!.notifier!;
-}

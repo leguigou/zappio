@@ -2,19 +2,18 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../scope.dart';
 import '../models/channel.dart';
 import '../models/programme.dart';
-import '../services/availability.dart';
 import '../services/catalog.dart';
-import '../services/guide.dart';
 import '../services/labels.dart';
 import '../services/search.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
-import '../widgets/video_widgets.dart';
-import 'videos_tab.dart';
+import 'videos/video_grid.dart';
+import 'videos/video_routes.dart';
 
 /// Recherche dans les chaînes, les vidéos et le guide TV à la fois.
 ///
@@ -24,14 +23,12 @@ class SearchLayer extends StatelessWidget {
   const SearchLayer({
     super.key,
     required this.navigator,
-    required this.catalog,
     required this.onPlay,
     required this.onShowChannels,
     required this.onClose,
   });
 
   final GlobalKey<NavigatorState> navigator;
-  final Catalog catalog;
   final PlayVideo onPlay;
 
   /// Toutes les chaînes trouvées, dans l'onglet Chaînes.
@@ -49,7 +46,6 @@ class SearchLayer extends StatelessWidget {
             builder: (_) => Material(
               color: ZColors.background,
               child: _SearchPage(
-                catalog: catalog,
                 onPlay: onPlay,
                 onShowChannels: onShowChannels,
                 onClose: onClose,
@@ -62,13 +58,11 @@ class SearchLayer extends StatelessWidget {
 
 class _SearchPage extends StatefulWidget {
   const _SearchPage({
-    required this.catalog,
     required this.onPlay,
     required this.onShowChannels,
     required this.onClose,
   });
 
-  final Catalog catalog;
   final PlayVideo onPlay;
   final ValueChanged<String> onShowChannels;
   final VoidCallback onClose;
@@ -80,13 +74,12 @@ class _SearchPage extends StatefulWidget {
 class _SearchPageState extends State<_SearchPage> {
   static const _delay = Duration(milliseconds: 200);
   static const _maxChannels = 4;
-  static const _maxVideos = 20;
 
   final _text = TextEditingController();
   Timer? _timer;
   String _query = '';
 
-  Catalog get _catalog => widget.catalog;
+  Catalog get _catalog => context.catalog;
 
   @override
   void dispose() {
@@ -161,8 +154,8 @@ class _SearchPageState extends State<_SearchPage> {
     final results = SearchResults.of(
       _query,
       catalog: _catalog,
-      guide: GuideScope.of(context),
-      availability: AvailabilityScope.of(context),
+      guide: context.guide,
+      availability: context.availability,
     );
     if (results.isEmpty) {
       return _query.length < 2
@@ -177,12 +170,7 @@ class _SearchPageState extends State<_SearchPage> {
               message: 'Rien ne correspond à « $_query ».',
             );
     }
-    final (:channels, :videos, :broadcasts) = (
-      channels: results.channels,
-      videos: results.videos,
-      broadcasts: results.broadcasts,
-    );
-    final poster = _catalog.usesPosters(videos);
+    final channels = results.channels, videos = results.videos;
     return ListView(
       // Une nouvelle recherche repart du haut.
       key: ValueKey(_query),
@@ -202,53 +190,27 @@ class _SearchPageState extends State<_SearchPage> {
               child: ChannelRow(
                 channel: channel,
                 onTap: () => widget.onPlay(channel),
-                trailing: FavoriteButton(
-                  isFavorite: _catalog.isFavorite(channel),
-                  onPressed: () => _catalog.toggleFavorite(channel),
-                ),
+                trailing: FavoriteButton(channel),
               ),
             ),
         ],
         if (videos.isNotEmpty) ...[
           SectionTitle(
             'Vidéos',
-            onSeeAll: videos.length > _maxVideos
-                ? () => VideosTab.openItems(
+            onSeeAll: videos.length > VideoRail.maxItems
+                ? () => openVideos(
                     context,
-                    _catalog,
                     widget.onPlay,
                     title: '« $_query »',
-                    items: () => _catalog.library.find(_query),
+                    items: (catalog) => catalog.library.find(_query),
                   )
                 : null,
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
-              children: [
-                for (final item in videos.take(_maxVideos))
-                  VideoCard(
-                    item: item,
-                    catalog: _catalog,
-                    width: poster ? 120 : 168,
-                    poster: poster,
-                    onTap: () => VideosTab.openItem(
-                      context,
-                      _catalog,
-                      widget.onPlay,
-                      item,
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          VideoRail(items: videos, onPlay: widget.onPlay),
         ],
-        if (broadcasts.isNotEmpty) ...[
+        if (results.broadcasts.isNotEmpty) ...[
           const SectionTitle('À la télé'),
-          for (final (:channel, :programme) in broadcasts)
+          for (final (:channel, :programme) in results.broadcasts)
             BroadcastRow(
               channel: channel,
               programme: programme,
@@ -280,7 +242,7 @@ class BroadcastRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = GuideScope.of(context).now();
+    final now = context.guide.now();
     final airing = !programme.start.isAfter(now);
     return InkWell(
       onTap: onTap,
