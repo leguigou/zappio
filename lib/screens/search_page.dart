@@ -14,6 +14,7 @@ import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
 import 'videos/video_grid.dart';
 import 'videos/video_routes.dart';
+import '../widgets/short_text.dart';
 
 /// Recherche dans les chaînes, les vidéos et le guide TV à la fois.
 ///
@@ -260,14 +261,10 @@ class BroadcastRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 2,
                 children: [
-                  Text(
+                  ShortText(
                     [programme.title, ?programme.subtitle].join(' · '),
                     maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: ZText.semi16,
                   ),
                   Text(
                     broadcastTime(programme, now),

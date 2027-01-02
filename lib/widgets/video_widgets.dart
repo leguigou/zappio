@@ -7,6 +7,7 @@ import '../services/labels.dart';
 import '../services/video_library.dart';
 import '../theme.dart';
 import 'logo_image.dart';
+import 'short_text.dart';
 
 /// Image d'une vidéo. Si elle n'a pas le format de la place disponible, elle est
 /// montrée en entier plutôt que coupée ; sans image, un fond de couleur tiré du
@@ -263,19 +264,8 @@ class VideoCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: _title,
-              ),
-              if (detail.isNotEmpty)
-                Text(
-                  detail,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _detail,
-                ),
+              ShortText(title, maxLines: 2, style: _title),
+              if (detail.isNotEmpty) ShortText(detail, style: _detail),
             ],
           ),
         ),
@@ -394,21 +384,16 @@ class VideoRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    ShortText(
                       title,
                       maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 16,
                         height: 1.25,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    if (detail != null)
-                      Text(
-                        detail,
-                        style: const TextStyle(color: ZColors.muted),
-                      ),
+                    if (detail != null) Text(detail, style: ZText.muted),
                     if (progress != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),

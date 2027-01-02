@@ -173,15 +173,7 @@ class _VideoGridPageState extends State<VideoGridPage> {
                   icon: const Icon(Icons.arrow_back),
                   onPressed: () => Navigator.pop(context),
                 ),
-                Expanded(
-                  child: ShortText(
-                    widget.title,
-                    style: const TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
+                Expanded(child: ShortText(widget.title, style: ZText.heavy32)),
               ],
             ),
           ),
@@ -216,7 +208,7 @@ class _VideoGridPageState extends State<VideoGridPage> {
                   if (videos > 0) counted(videos, 'vidéo'),
                   if (shows > 0) counted(shows, 'série'),
                 ].join(' · '),
-                style: const TextStyle(color: ZColors.muted),
+                style: ZText.muted,
               ),
             ),
             TextButton.icon(

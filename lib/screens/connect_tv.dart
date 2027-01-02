@@ -130,7 +130,7 @@ class _ConnectDialogState extends State<_ConnectDialog> {
               'compris), vos favoris et vos vidéos commencées. Ceux de la '
               'télé arriveront aussi ici. Les playlists importées depuis un '
               'fichier restent sur ce téléphone.',
-              style: TextStyle(fontSize: 14, color: ZColors.muted),
+              style: ZText.muted14,
             ),
             if (_error case final error?)
               Text(error, style: const TextStyle(color: ZColors.danger)),

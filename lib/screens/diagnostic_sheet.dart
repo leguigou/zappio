@@ -75,19 +75,13 @@ class _DiagnosticViewState extends State<DiagnosticView> {
     builder: (context, snapshot) {
       final check = snapshot.data;
       const detail = TextStyle(fontSize: 13, color: ZColors.muted, height: 1.4);
-      const heading = TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
+      const heading = ZText.bold16;
       return ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
-          const Text(
-            'Diagnostic',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-          ),
-          Text(
-            widget.channel.name,
-            style: const TextStyle(color: ZColors.muted),
-          ),
+          const Text('Diagnostic', style: ZText.bold22),
+          Text(widget.channel.name, style: ZText.muted),
           const SizedBox(height: 16),
           if (check == null)
             const Row(

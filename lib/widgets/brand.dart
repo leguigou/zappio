@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
+import 'short_text.dart';
 
 /// Le « Z » éclair de Zappio.
 class ZappioMark extends StatelessWidget {
@@ -131,10 +132,8 @@ class TabTitle extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Text(
+          child: ShortText(
             text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800),
           ),
         ),
@@ -159,14 +158,7 @@ class SectionTitle extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 48),
       child: Row(
         children: [
-          Expanded(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-            ),
-          ),
+          Expanded(child: ShortText(text, style: ZText.bold22)),
           if (onSeeAll != null)
             TextButton(
               style: TextButton.styleFrom(foregroundColor: ZColors.muted),
@@ -271,11 +263,7 @@ class EmptyState extends StatelessWidget {
         spacing: 16,
         children: [
           Icon(icon, size: 48, color: ZColors.muted),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 16, color: ZColors.muted),
-          ),
+          Text(message, textAlign: TextAlign.center, style: ZText.muted16),
           ?action,
         ],
       ),

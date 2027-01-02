@@ -109,10 +109,7 @@ class _ExploreTabState extends State<ExploreTab> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-            child: Text(
-              counted(channels.length, 'chaîne'),
-              style: const TextStyle(color: ZColors.muted),
-            ),
+            child: Text(counted(channels.length, 'chaîne'), style: ZText.muted),
           ),
           Expanded(
             child: channels.isEmpty

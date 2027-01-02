@@ -64,10 +64,7 @@ class TvChannelsPage extends StatelessWidget {
           child: Row(
             children: [
               const Expanded(child: TvTitle('Chaînes')),
-              Text(
-                counted(channels.length, 'chaîne'),
-                style: const TextStyle(fontSize: 16, color: ZColors.muted),
-              ),
+              Text(counted(channels.length, 'chaîne'), style: ZText.muted16),
             ],
           ),
         ),

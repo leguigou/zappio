@@ -8,6 +8,7 @@ import '../../theme.dart';
 import '../../widgets/video_widgets.dart';
 import '../tv_widgets.dart';
 import 'tv_nav.dart';
+import '../../widgets/short_text.dart';
 
 /// Fiche : l'image à gauche, le titre et les commandes à droite.
 class TvItemPage extends StatefulWidget {
@@ -66,17 +67,16 @@ class _TvItemPageState extends State<TvItemPage> {
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 8,
     children: [
-      Text(
+      ShortText(
         name,
         maxLines: 2,
-        overflow: TextOverflow.ellipsis,
         style: const TextStyle(
           fontSize: 36,
           height: 1.15,
           fontWeight: FontWeight.w800,
         ),
       ),
-      Text(detail, style: const TextStyle(fontSize: 18, color: ZColors.muted)),
+      Text(detail, style: ZText.muted18),
       const SizedBox(height: 8),
     ],
   );
@@ -91,10 +91,7 @@ class _TvItemPageState extends State<TvItemPage> {
         if (progress != null) ...[
           SizedBox(width: 320, child: WatchedBar(progress)),
           const SizedBox(height: 8),
-          Text(
-            timeLeft(_catalog, video) ?? '',
-            style: const TextStyle(fontSize: 16, color: ZColors.muted),
-          ),
+          Text(timeLeft(_catalog, video) ?? '', style: ZText.muted16),
           const SizedBox(height: 16),
         ],
         Wrap(

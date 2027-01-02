@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
+import '../widgets/short_text.dart';
 import 'playlist_actions.dart';
 
 const _logoWidth = 84.0;
@@ -263,7 +264,7 @@ class _Hours extends StatelessWidget {
                 left: _logoWidth + i * step + 4,
                 child: Text(
                   clock(timeline.timeAt(i * step)),
-                  style: const TextStyle(color: ZColors.muted),
+                  style: ZText.muted,
                 ),
               ),
             Positioned(
@@ -386,10 +387,8 @@ class _ChannelLine extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      ShortText(
                         programme.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,

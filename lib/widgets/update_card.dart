@@ -34,10 +34,7 @@ class UpdateCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 if (downloading) ...[
-                  Text(
-                    updates.progressLabel,
-                    style: const TextStyle(color: ZColors.muted),
-                  ),
+                  Text(updates.progressLabel, style: ZText.muted),
                   const SizedBox(height: 6),
                   LinearProgressIndicator(
                     value: updates.progress,
@@ -52,7 +49,7 @@ class UpdateCard extends StatelessWidget {
                         (updates.status == UpdateStatus.ready
                             ? 'Prête à installer'
                             : '$megabytes Mo à télécharger'),
-                    style: const TextStyle(color: ZColors.muted),
+                    style: ZText.muted,
                   ),
               ],
             ),

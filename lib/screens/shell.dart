@@ -21,7 +21,7 @@ import 'diagnostic_sheet.dart';
 import 'explore_tab.dart';
 import 'favorites_tab.dart';
 import 'live_tab.dart';
-import 'player_panel.dart';
+import 'player/player_panel.dart';
 import 'playlist_actions.dart';
 import 'programme_tab.dart';
 import 'recents_page.dart';

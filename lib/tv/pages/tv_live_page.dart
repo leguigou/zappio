@@ -85,13 +85,7 @@ class _Update extends StatelessWidget {
       spacing: 16,
       children: [
         if (updates.error case final error?)
-          Flexible(
-            child: ShortText(
-              error,
-              maxLines: 2,
-              style: const TextStyle(color: ZColors.muted),
-            ),
-          ),
+          Flexible(child: ShortText(error, maxLines: 2, style: ZText.muted)),
         TvPill(
           icon: Icons.system_update,
           text: updates.status == UpdateStatus.downloading

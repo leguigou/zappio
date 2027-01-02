@@ -53,9 +53,7 @@ class SheetChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
     title: Text(title),
-    subtitle: subtitle == null
-        ? null
-        : Text(subtitle!, style: const TextStyle(color: ZColors.muted)),
+    subtitle: subtitle == null ? null : Text(subtitle!, style: ZText.muted),
     selected: selected,
     autofocus: autofocus,
     trailing: selected ? const Icon(Icons.check) : null,
@@ -78,11 +76,8 @@ class SheetHeading extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-        ),
-        Text(subtitle, style: const TextStyle(color: ZColors.muted)),
+        Text(title, style: ZText.bold22),
+        Text(subtitle, style: ZText.muted),
       ],
     ),
   );

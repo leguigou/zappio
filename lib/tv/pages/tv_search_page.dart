@@ -10,6 +10,7 @@ import '../../widgets/programme_widgets.dart';
 import '../tv_widgets.dart';
 import 'tv_nav.dart';
 import 'tv_rails.dart';
+import '../../widgets/short_text.dart';
 
 /// Recherche dans les chaînes, les vidéos et le guide TV à la fois.
 class TvSearchPage extends StatefulWidget {
@@ -127,22 +128,13 @@ class _BroadcastCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
+                child: ShortText(
                   [programme.title, ?programme.subtitle].join(' · '),
                   maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: ZText.semi17,
                 ),
               ),
-              Text(
-                channel.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 15),
-              ),
+              ShortText(channel.name, style: const TextStyle(fontSize: 15)),
               Text(
                 broadcastTime(programme, now),
                 maxLines: 1,

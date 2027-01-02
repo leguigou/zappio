@@ -6,6 +6,7 @@ import '../services/playlist_repository.dart';
 import '../theme.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/sheets.dart';
+import '../widgets/short_text.dart';
 import 'playlist_actions.dart';
 
 /// Ce que l'on peut faire d'une source : la renommer, la préférer, l'enlever.
@@ -130,10 +131,9 @@ class _Header extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 2,
             children: [
-              Text(
+              ShortText(
                 source.label,
                 maxLines: 2,
-                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 20,
                   height: 1.2,
@@ -142,7 +142,7 @@ class _Header extends StatelessWidget {
               ),
               Text(
                 source.enabled ? detail : 'Désactivée · $detail',
-                style: const TextStyle(fontSize: 14, color: ZColors.muted),
+                style: ZText.muted14,
               ),
             ],
           ),
@@ -183,10 +183,7 @@ class _AddressState extends State<_Address> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 2,
                 children: [
-                  const Text(
-                    'Adresse',
-                    style: TextStyle(fontSize: 13, color: ZColors.muted),
-                  ),
+                  const Text('Adresse', style: ZText.muted13),
                   Text(widget.url, style: const TextStyle(fontSize: 15)),
                 ],
               ),
@@ -329,14 +326,7 @@ class _Action extends StatelessWidget {
                       color: color,
                     ),
                   ),
-                  if (detail != null)
-                    Text(
-                      detail!,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: ZColors.muted,
-                      ),
-                    ),
+                  if (detail != null) Text(detail!, style: ZText.muted13),
                 ],
               ),
             ),

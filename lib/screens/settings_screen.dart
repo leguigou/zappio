@@ -247,7 +247,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             width: double.infinity,
             child: Text(
               'Choisissez une source pour la modifier',
-              style: TextStyle(fontSize: 14, color: ZColors.muted),
+              style: ZText.muted14,
             ),
           ),
         ),
@@ -322,10 +322,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 4),
               if (playlist == null)
-                const Text(
-                  'Aucune source',
-                  style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
-                )
+                const Text('Aucune source', style: ZText.heavy30)
               else ...[
                 Text.rich(
                   TextSpan(
@@ -357,7 +354,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ? '$active sources réunies, sans doublon'
                         : 'Ajoutez d’autres sources, elles seront réunies',
                   ].join('\n'),
-                  style: const TextStyle(color: ZColors.muted),
+                  style: ZText.muted,
                 ),
               ],
               const SizedBox(height: 18),
@@ -382,10 +379,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
               const Padding(
                 padding: EdgeInsets.only(top: 6, bottom: 8),
-                child: Text(
-                  'Ajouter une source',
-                  style: TextStyle(color: ZColors.muted),
-                ),
+                child: Text('Ajouter une source', style: ZText.muted),
               ),
               Row(
                 spacing: 10,
@@ -431,12 +425,7 @@ class _Header extends StatelessWidget {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
-        const Expanded(
-          child: Text(
-            'Réglages',
-            style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
-          ),
-        ),
+        const Expanded(child: Text('Réglages', style: ZText.heavy32)),
       ],
     ),
   );
@@ -523,18 +512,8 @@ class _Tile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 2,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (subtitle != null)
-                  Text(
-                    subtitle!,
-                    style: const TextStyle(fontSize: 14, color: ZColors.muted),
-                  ),
+                Text(title, style: ZText.semi17),
+                if (subtitle != null) Text(subtitle!, style: ZText.muted14),
               ],
             ),
           ),

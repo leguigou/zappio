@@ -19,7 +19,6 @@ const _pageTitle = TextStyle(
   height: 1.15,
   fontWeight: FontWeight.w800,
 );
-const _pageDetail = TextStyle(fontSize: 16, color: ZColors.muted);
 final _bigButton = FilledButton.styleFrom(
   minimumSize: const Size.fromHeight(52),
   textStyle: const TextStyle(
@@ -72,14 +71,14 @@ class VideoPage extends StatelessWidget {
                   video,
                   quality: height == null ? null : '${height}p',
                 ),
-                style: _pageDetail,
+                style: ZText.muted16,
               ),
               const SizedBox(height: 14),
               if (position != null) ...[
                 if (progress != null) WatchedBar(progress),
                 const SizedBox(height: 8),
                 DefaultTextStyle.merge(
-                  style: const TextStyle(fontSize: 14, color: ZColors.muted),
+                  style: ZText.muted14,
                   child: Row(
                     children: [
                       Expanded(child: Text('Arrêtée à ${playTime(position)}')),
@@ -161,7 +160,7 @@ class _ShowPageState extends State<ShowPage> {
               children: [
                 Text(show.name, style: _pageTitle),
                 const SizedBox(height: 4),
-                Text(showDetails(show), style: _pageDetail),
+                Text(showDetails(show), style: ZText.muted16),
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   style: _bigButton,

@@ -40,15 +40,7 @@ Future<void> editGroup(BuildContext context, String group) =>
               padding: const EdgeInsets.fromLTRB(20, 0, 8, 8),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      group,
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
+                  Expanded(child: Text(group, style: ZText.heavy24)),
                   IconButton(
                     tooltip: 'Supprimer le groupe',
                     icon: const Icon(Icons.delete_outline),
@@ -80,7 +72,7 @@ Future<void> editGroup(BuildContext context, String group) =>
                   'Ajoutez d’abord des chaînes à vos favoris : vous pourrez '
                   'ensuite les ranger ici.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: ZColors.muted),
+                  style: ZText.muted,
                 ),
               ),
             Expanded(

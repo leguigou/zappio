@@ -142,7 +142,7 @@ class _LiveTabState extends State<LiveTab> {
                                 child: Text(
                                   'Ajoutez vos chaînes préférées avec le '
                                   'cœur : elles s’afficheront ici.',
-                                  style: TextStyle(color: ZColors.muted),
+                                  style: ZText.muted,
                                 ),
                               ),
                             )

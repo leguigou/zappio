@@ -9,6 +9,7 @@ import '../widgets/availability_watch.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
 import '../widgets/video_widgets.dart';
+import '../widgets/short_text.dart';
 
 /// Marges : beaucoup de télés rognent les bords de l'image.
 const tvMargin = EdgeInsets.symmetric(horizontal: 40, vertical: 24);
@@ -164,10 +165,8 @@ class TvPill extends StatelessWidget {
             Flexible(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 340),
-                child: Text(
+                child: ShortText(
                   text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w600,
@@ -189,12 +188,7 @@ class TvTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
-  );
+  Widget build(BuildContext context) => ShortText(text, style: ZText.heavy32);
 }
 
 /// Rangée à parcourir avec gauche et droite.
@@ -323,10 +317,8 @@ class _Line extends StatelessWidget {
   final bool muted;
 
   @override
-  Widget build(BuildContext context) => Text(
+  Widget build(BuildContext context) => ShortText(
     text,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
     style: muted
         ? const TextStyle(fontSize: 13, height: 1.3, color: ZColors.muted)
         : const TextStyle(
@@ -464,10 +456,8 @@ Future<T?> tvPick<T>(
                       child: Row(
                         children: [
                           Expanded(
-                            child: Text(
+                            child: ShortText(
                               text,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 17),
                             ),
                           ),

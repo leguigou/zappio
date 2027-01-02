@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../scope.dart';
 import '../models/channel.dart';
+import '../screens/player/video_buttons.dart';
 import '../screens/quality_sheet.dart';
 import '../screens/tracks_sheet.dart';
 import '../services/labels.dart';
@@ -13,6 +14,7 @@ import '../services/player_session.dart';
 import '../theme.dart';
 import '../widgets/programme_widgets.dart';
 import 'tv_widgets.dart';
+import '../widgets/short_text.dart';
 
 /// Le lecteur en plein écran, piloté à la télécommande.
 ///
@@ -273,7 +275,7 @@ class TvPlayerState extends State<TvPlayer> {
     child: Text(
       text,
       textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 20, height: 1.5, shadows: _shadow),
+      style: const TextStyle(fontSize: 20, height: 1.5, shadows: videoShadow),
     ),
   );
 
@@ -309,13 +311,7 @@ class TvPlayerState extends State<TvPlayer> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TvTitle(show?.name ?? channel.name),
-            if (detail != null)
-              Text(
-                detail,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 18, color: ZColors.muted),
-              ),
+            if (detail != null) ShortText(detail, style: ZText.muted18),
             const SizedBox(height: 12),
             if (session.isVideo && session.controller != null)
               _buildProgress(session.controller!)
@@ -414,8 +410,6 @@ class TvPlayerState extends State<TvPlayer> {
         },
       );
 }
-
-const _shadow = [Shadow(blurRadius: 8, color: Colors.black)];
 
 class _NextOffer extends StatelessWidget {
   const _NextOffer({required this.session, required this.next});

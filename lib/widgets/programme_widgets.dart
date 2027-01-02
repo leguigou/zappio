@@ -8,6 +8,7 @@ import '../services/labels.dart';
 import '../theme.dart';
 import 'logo_image.dart';
 import 'sheets.dart';
+import 'short_text.dart';
 
 /// Avancement de l'émission en cours.
 class ProgrammeProgress extends StatelessWidget {
@@ -44,7 +45,6 @@ class ProgrammeSummary extends StatelessWidget {
     final current = guide.current(channel);
     if (current == null) return const SizedBox.shrink();
     final next = guide.upcoming(channel, limit: 2).skip(1).firstOrNull;
-    const muted = TextStyle(color: ZColors.muted);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       child: Material(
@@ -61,10 +61,8 @@ class ProgrammeSummary extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
+                      child: ShortText(
                         current.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
@@ -72,18 +70,16 @@ class ProgrammeSummary extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(timeRange(current), style: muted),
+                    Text(timeRange(current), style: ZText.muted),
                   ],
                 ),
                 const SizedBox(height: 8),
                 ProgrammeProgress(programme: current, height: 4),
                 if (next != null) ...[
                   const SizedBox(height: 8),
-                  Text(
+                  ShortText(
                     'À ${clock(next.start)} : ${next.title}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: muted,
+                    style: ZText.muted,
                   ),
                 ],
               ],
@@ -109,10 +105,7 @@ Future<void> showProgrammes(BuildContext context, Channel channel) {
       itemCount: programmes.length + 1,
       itemBuilder: (_, position) {
         if (position == 0) {
-          return Text(
-            channel.name,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-          );
+          return Text(channel.name, style: ZText.bold22);
         }
         final index = position - 1;
         final tile = _ProgrammeTile(
@@ -126,13 +119,7 @@ Future<void> showProgrammes(BuildContext context, Channel channel) {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 24),
-              child: Text(
-                day(index),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              child: Text(day(index), style: ZText.bold20),
             ),
             tile,
           ],
@@ -154,7 +141,6 @@ Future<void> showProgramme(
   final airing = !programme.start.isAfter(now) && programme.stop.isAfter(now);
   final details = [?programme.subtitle, ?programme.category].join(' · ');
   final episode = episodeLabel(programme);
-  const muted = TextStyle(fontSize: 16, color: ZColors.muted);
   return showSheet(
     context,
     (context) => SingleChildScrollView(
@@ -164,10 +150,7 @@ Future<void> showProgramme(
         spacing: 8,
         children: [
           if (programme.image case final image?) _Photo(url: image),
-          Text(
-            programme.title,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-          ),
+          Text(programme.title, style: ZText.heavy24),
           Text(
             '${channel.name} · ${dayLabel(programme.start, now)} · '
             '${timeRange(programme)}',
@@ -184,11 +167,11 @@ Future<void> showProgramme(
                   ),
               ],
             ),
-          if (details.isNotEmpty) Text(details, style: muted),
+          if (details.isNotEmpty) Text(details, style: ZText.muted16),
           Text(
             programme.description ?? 'Pas de résumé pour cette émission.',
             style: programme.description == null
-                ? muted
+                ? ZText.muted16
                 : const TextStyle(fontSize: 16),
           ),
           if (airing && onWatch != null)
@@ -301,15 +284,8 @@ class _ProgrammeTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    programme.title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (details.isNotEmpty)
-                    Text(details, style: const TextStyle(color: ZColors.muted)),
+                  Text(programme.title, style: ZText.semi16),
+                  if (details.isNotEmpty) Text(details, style: ZText.muted),
                   if (detailed && description != null) ...[
                     const SizedBox(height: 6),
                     Text(description),

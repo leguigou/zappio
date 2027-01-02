@@ -6,6 +6,7 @@ import '../services/labels.dart';
 import '../theme.dart';
 import 'availability_watch.dart';
 import 'logo_image.dart';
+import 'short_text.dart';
 import 'programme_widgets.dart';
 
 /// Logo de la chaîne, ou son nom si le logo manque ou ne se charge pas.
@@ -126,10 +127,8 @@ class ChannelCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(
+              ShortText(
                 channel.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
@@ -137,12 +136,7 @@ class ChannelCard extends StatelessWidget {
               ),
               // Laissée vide sans programme, pour aligner les cartes voisines.
               if (showProgramme)
-                Text(
-                  now?.title ?? '',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, color: ZColors.muted),
-                ),
+                ShortText(now?.title ?? '', style: ZText.muted13),
             ],
           ),
         ),
@@ -215,23 +209,13 @@ class ChannelRow extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                channel.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Text(
+                              ShortText(channel.name, style: ZText.semi17),
+                              ShortText(
                                 unavailable ??
                                     now?.title ??
                                     detail ??
                                     channelDetails(channel),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: ZColors.muted),
+                                style: ZText.muted,
                               ),
                               if (now != null) ...[
                                 const SizedBox(height: 5),
