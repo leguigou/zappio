@@ -6,12 +6,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../models/channel.dart';
+import '../../models/channel.dart';
 import 'diagnostics.dart';
-import 'labels.dart';
+import '../labels.dart';
 import 'picture_check.dart';
 import 'time_shift.dart';
-import 'tracks.dart';
+import 'track_selection.dart';
+import 'version_choice.dart';
 
 enum PlayerMode { mini, expanded, fullscreen }
 
@@ -22,22 +23,22 @@ List<String> vlcOptionsFor(
   StreamQuality quality, {
   bool debug = false,
 }) => [
-  '--network-caching=2000',
-  if (debug) '--verbose=2',
+  ..._baseOptions(debug),
   if (source.userAgent != null) ':http-user-agent=${source.userAgent}',
   if (source.referrer != null) ':http-referrer=${source.referrer}',
   ...quality.vlcOptions,
 ];
 
+List<String> _baseOptions(bool debug) => [
+  '--network-caching=2000',
+  if (debug) '--verbose=2',
+];
+
 /// La lecture en cours, partagée entre la page de lecture et le mini-lecteur.
-///
-/// En qualité automatique, on part de la meilleure version. Si l'image se fige
-/// trop souvent, on descend d'un cran ; après une période stable, on propose
-/// de remonter, sans l'imposer puisque changer de version coupe l'image.
 class PlayerSession extends ChangeNotifier {
   PlayerSession({
     required this.onOpened,
-    this._quality = StreamQuality.auto,
+    StreamQuality quality = StreamQuality.auto,
     this.onQualityChanged,
     this.debug = false,
     this.newTimeShift,
@@ -50,11 +51,17 @@ class PlayerSession extends ChangeNotifier {
     this.onVideo,
     this.onWatched,
     this.nextOf,
-    this._savedAudio,
-    this._savedSubtitles,
-    this.onTracksChosen,
-  }) : _audioChoice = _savedAudio,
-       _subtitlesChoice = _savedSubtitles;
+    String? savedAudio,
+    String? savedSubtitles,
+    void Function(String? audio, String? subtitles)? onTracksChosen,
+  }) : tracks = TrackSelection(
+         audio: savedAudio,
+         subtitles: savedSubtitles,
+         onChosen: onTracksChosen,
+       ),
+       _version = VersionChoice(quality) {
+    tracks.addListener(notifyListeners);
+  }
 
   /// Appelé à chaque nouvelle chaîne lancée.
   final void Function(Channel channel) onOpened;
@@ -80,8 +87,10 @@ class PlayerSession extends ChangeNotifier {
   /// L'épisode à enchaîner.
   final Channel? Function(Channel channel)? nextOf;
 
-  /// Langue et sous-titres choisis, à retrouver aux prochains lancements.
-  final void Function(String? audio, String? subtitles)? onTracksChosen;
+  final TrackSelection tracks;
+
+  /// La version à lire, et la qualité automatique.
+  final VersionChoice _version;
 
   /// Prépare la copie d'un direct pendant une pause. Sans elle, la lecture
   /// reprend au direct.
@@ -107,19 +116,8 @@ class PlayerSession extends ChangeNotifier {
   /// Une image immobile aussi longtemps est une coupure.
   static const _stallSeconds = 2;
 
-  /// Coupures qui font baisser la qualité : une longue, ou plusieurs
-  /// rapprochées.
-  static const _longStallSeconds = 8;
-  static const _maxStalls = 3;
-  static const _stallWindowSeconds = 60;
-
   /// Sans image depuis ce délai, la version est abandonnée.
   static const _deadSeconds = 25;
-
-  /// Lecture stable avant de proposer mieux. Double à chaque essai, pour ne
-  /// pas insister sur une connexion trop faible.
-  static const _firstUpgradeSeconds = 60;
-  static const _maxUpgradeSeconds = 600;
 
   /// Une pause aussi courte tient dans l'avance de VLC.
   static const _shortPauseSeconds = 5;
@@ -140,26 +138,6 @@ class PlayerSession extends ChangeNotifier {
   /// VLC s'arrête parfois un peu avant la durée annoncée.
   static const _endMargin = Duration(seconds: 15);
 
-  /// Choix qui vaut pour toutes les vidéos : le nom d'une piste dont la langue
-  /// est connue, ou [noSubtitles].
-  String? _savedAudio;
-  String? _savedSubtitles;
-
-  /// Choix pour la vidéo en cours.
-  String? _audioChoice;
-  String? _subtitlesChoice;
-
-  static const noSubtitles = '-';
-
-  List<Track> _audioTracks = const [];
-  List<Track> _subtitleTracks = const [];
-  int _audioTrack = -1;
-  int _subtitleTrack = -1;
-
-  /// Le choix a été transmis à VLC : ne plus y revenir.
-  bool _audioApplied = false;
-  bool _subtitlesApplied = false;
-
   Channel? _channel;
   StreamSource? _source;
   VlcPlayerController? _controller;
@@ -175,27 +153,11 @@ class PlayerSession extends ChangeNotifier {
   Timer? _noticeTimer;
   Timer? _ticker;
 
-  StreamQuality _quality;
-
-  /// Limite que l'automatisme s'impose. Conservée d'une chaîne à l'autre :
-  /// c'est la connexion qui est en cause, pas la chaîne.
-  StreamQuality _ceiling = StreamQuality.auto;
-
-  /// Version choisie à la main, pour cette chaîne seulement.
-  StreamSource? _pinned;
-
-  /// Versions qui n'ont pas fonctionné depuis l'ouverture de la chaîne.
-  final _broken = <StreamSource>{};
-
   Duration _lastPosition = Duration.zero;
   bool _progressed = false;
   int _seconds = 0;
   int _waited = 0;
   int _still = 0;
-  int _stable = 0;
-  final _stalls = <int>[];
-  int _upgradeAfter = _firstUpgradeSeconds;
-  bool _canUpgrade = false;
 
   /// Une vidéo avec un début et une fin, pas un direct.
   bool _recorded = false;
@@ -241,13 +203,13 @@ class PlayerSession extends ChangeNotifier {
   bool get started => _started;
 
   /// Qualité demandée par l'utilisateur.
-  StreamQuality get quality => _quality;
+  StreamQuality get quality => _version.quality;
 
   /// Une version a été choisie à la main dans la liste.
-  bool get isPinned => _pinned != null;
+  bool get isPinned => _version.isPinned;
 
   /// La connexion est redevenue stable : on peut proposer mieux.
-  bool get canUpgrade => _canUpgrade;
+  bool get canUpgrade => _version.canUpgrade;
 
   /// En pause, avec la suite gardée sur le téléphone quand c'est possible.
   bool get isPaused => _shift != null && _started && !isPlaying;
@@ -305,20 +267,6 @@ class PlayerSession extends ChangeNotifier {
   bool get isSlow => _failure == null && !_started && _waited >= _slowSeconds;
   bool get _isStalled => _still >= _stallSeconds;
 
-  /// Langues proposées, et numéro de celle que l'on entend.
-  List<Track> get audioTracks => _audioTracks;
-  int get audioTrack => _audioTrack;
-
-  /// Sous-titres proposés, et numéro de ceux affichés, ou -1.
-  List<Track> get subtitleTracks => _subtitleTracks;
-  int get subtitleTrack => _subtitleTrack;
-
-  /// Il y a une langue ou des sous-titres à choisir.
-  bool get hasTracks => _audioTracks.length > 1 || _subtitleTracks.isNotEmpty;
-
-  /// Relit les langues et les sous-titres, qui peuvent arriver en cours de route.
-  Future<void> refreshTracks() => _readTracks();
-
   /// Hauteur d'image réelle, ou annoncée tant qu'elle n'est pas connue.
   int? get height {
     final actual = _controller?.value.size.height.round() ?? 0;
@@ -345,10 +293,8 @@ class PlayerSession extends ChangeNotifier {
           : savedPosition?.call(channel) ?? Duration.zero;
       _lastPosition = _resumeAt;
       _channel = channel;
-      _pinned = null;
-      _broken.clear();
-      _audioChoice = _savedAudio;
-      _subtitlesChoice = _savedSubtitles;
+      _version.openChannel(channel);
+      tracks.startVideo();
       _restart();
       if (_resumeAt > Duration.zero) {
         _setNotice('Reprise à ${playTime(_resumeAt)}');
@@ -360,19 +306,19 @@ class PlayerSession extends ChangeNotifier {
   }
 
   void retry() {
-    if (_channel == null) return;
-    _broken.clear();
+    if (_channel != null) _startAgain();
+  }
+
+  /// Redonne leur chance à toutes les versions.
+  void _startAgain() {
+    _version.forgive();
     _restart();
     notifyListeners();
   }
 
   /// Change la qualité pour cette chaîne et toutes les suivantes.
   void setQuality(StreamQuality quality) {
-    _quality = quality;
-    _ceiling = StreamQuality.auto;
-    _upgradeAfter = _firstUpgradeSeconds;
-    _pinned = null;
-    _broken.clear();
+    _version.quality = quality;
     onQualityChanged?.call(quality);
     if (_channel != null) _restart();
     notifyListeners();
@@ -380,95 +326,19 @@ class PlayerSession extends ChangeNotifier {
 
   /// Lit une version précise de la chaîne en cours.
   void playSource(StreamSource source) {
-    _pinned = source;
-    _broken.clear();
-    _restart();
-    notifyListeners();
-  }
-
-  void selectAudio(Track track) {
-    _audioChoice = track.label;
-    // « Piste 2 » ne voudrait rien dire pour une autre vidéo.
-    if (track.language != null) {
-      _savedAudio = track.label;
-      onTracksChosen?.call(_savedAudio, _savedSubtitles);
-    }
-    _applyAudio(track);
-    notifyListeners();
-  }
-
-  /// `null` : aucun sous-titre.
-  void selectSubtitles(Track? track) {
-    _subtitlesChoice = track?.label ?? noSubtitles;
-    if (track == null || track.language != null) {
-      _savedSubtitles = _subtitlesChoice;
-      onTracksChosen?.call(_savedAudio, _savedSubtitles);
-    }
-    _applySubtitles(track);
-    notifyListeners();
-  }
-
-  void _applyAudio(Track track) {
-    _audioApplied = true;
-    if (_controller == null || track.id == _audioTrack) return;
-    _audioTrack = track.id;
-    journal.add('Langue : ${track.label}');
-    unawaited(_controller!.setAudioTrack(track.id));
-  }
-
-  void _applySubtitles(Track? track) {
-    _subtitlesApplied = true;
-    final id = track?.id ?? -1;
-    if (_controller == null || id == _subtitleTrack) return;
-    _subtitleTrack = id;
-    journal.add('Sous-titres : ${track?.label ?? 'aucun'}');
-    unawaited(_controller!.setSpuTrack(id));
-  }
-
-  /// Demande à VLC ce que la vidéo propose, et y retrouve les choix faits.
-  Future<void> _readTracks() async {
-    final opened = _controller;
-    final List<Track> audio, subtitles;
-    final int audioTrack, subtitleTrack;
-    try {
-      audio = readTracks(await opened!.getAudioTracks());
-      subtitles = readTracks(await opened.getSpuTracks());
-      audioTrack = await opened.getAudioTrack() ?? -1;
-      subtitleTrack = await opened.getSpuTrack() ?? -1;
-    } on Object catch (e) {
-      return journal.add('Pistes illisibles : $e');
-    }
-    if (_controller != opened) return;
-    _audioTracks = audio;
-    _subtitleTracks = subtitles;
-    _audioTrack = audioTrack;
-    _subtitleTrack = subtitleTrack;
-    if (_audioChoice case final choice? when !_audioApplied) {
-      final track = matchTrack(audio, choice);
-      if (track != null) _applyAudio(track);
-    }
-    if (_subtitlesChoice case final choice?
-        when !_subtitlesApplied && subtitles.isNotEmpty) {
-      final track = matchTrack(subtitles, choice);
-      if (track != null || choice == noSubtitles) _applySubtitles(track);
-    }
-    notifyListeners();
+    _version.pin(source);
+    _startAgain();
   }
 
   /// Accepte la qualité supérieure proposée.
   void upgrade() {
-    if (!_canUpgrade) return;
-    _ceiling = _nextCeiling(up: true) ?? _ceiling;
-    _upgradeAfter = min(_upgradeAfter * 2, _maxUpgradeSeconds);
-    _broken.clear();
-    _restart();
-    notifyListeners();
+    if (!canUpgrade) return;
+    _version.upgrade(_source!);
+    _startAgain();
   }
 
   void dismissUpgrade() {
-    _canUpgrade = false;
-    _stable = 0;
-    _upgradeAfter = _maxUpgradeSeconds;
+    _version.dismissUpgrade();
     notifyListeners();
   }
 
@@ -526,9 +396,7 @@ class PlayerSession extends ChangeNotifier {
 
   void _replay() {
     _lastPosition = Duration.zero;
-    _broken.clear();
-    _restart();
-    notifyListeners();
+    _startAgain();
   }
 
   void _savePosition() {
@@ -565,7 +433,7 @@ class PlayerSession extends ChangeNotifier {
     final shift = _shift = newTimeShift?.call(_source!, height);
     if (shift == null) return;
     journal.add('Pause');
-    _canUpgrade = false;
+    _version.canUpgrade = false;
     shift.addListener(notifyListeners);
     unawaited(shift.start());
     notifyListeners();
@@ -583,10 +451,7 @@ class PlayerSession extends ChangeNotifier {
       journal.add('Reprise avec $_behind s de retard');
       _release();
       _delayed = true;
-      _open('${shift.url}', [
-        '--network-caching=2000',
-        if (debug) '--verbose=2',
-      ]);
+      _open('${shift.url}', _baseOptions(debug));
       notifyListeners();
     } else if (_behind < _staleSeconds && !_liveLost) {
       _dropShift();
@@ -622,49 +487,14 @@ class PlayerSession extends ChangeNotifier {
 
   void _applyVolume() => unawaited(_controller!.setVolume(_muted ? 0 : 100));
 
-  /// Qualité appliquée : la demande, ou la limite de l'automatisme.
-  StreamQuality get _effective =>
-      _quality == StreamQuality.auto ? _ceiling : _quality;
-
-  StreamSource _choose() {
-    return _pinned ?? _effective.pick(_working);
-  }
-
-  List<StreamSource> get _working {
-    final sources = _channel!.sources;
-    final working = sources.where((s) => !_broken.contains(s)).toList();
-    return working.isEmpty ? sources : working;
-  }
-
-  /// Le cran suivant qui change vraiment quelque chose pour cette chaîne, ou
-  /// `null` : inutile de couper l'image pour relancer le même flux.
-  StreamQuality? _nextCeiling({required bool up}) {
-    const ladder = [
-      StreamQuality.auto,
-      StreamQuality.medium,
-      StreamQuality.low,
-    ];
-    final index = ladder.indexOf(_ceiling);
-    final steps = up
-        ? ladder.take(index).toList().reversed
-        : ladder.skip(index + 1);
-    // Un flux HLS peut contenir plusieurs qualités : chaque cran compte.
-    if (_source!.url.path.endsWith('.m3u8')) return steps.firstOrNull;
-    return steps.where((q) => q.pick(_working) != _source).firstOrNull;
-  }
-
-  bool get _hasSpare =>
-      _pinned == null &&
-      _channel!.sources.any((s) => s != _source && !_broken.contains(s));
-
   /// Relance la chaîne. Une vidéo reprend où elle en était.
   void _restart() {
     final from = _from;
     _release();
     _dropShift();
-    final source = _source = _choose();
+    final source = _source = _version.choose();
     journal.add(
-      'Ouverture : ${source.name} ${source.url} (${_effective.name})',
+      'Ouverture : ${source.name} ${source.url} (${_version.effective.name})',
     );
     _openFrom(source.url, from);
     if (isRecorded != null && !_channel!.isVideo) {
@@ -680,7 +510,7 @@ class PlayerSession extends ChangeNotifier {
 
   void _openFrom(Uri url, Duration from) {
     _open('$url', [
-      ...vlcOptionsFor(_source!, _effective, debug: debug),
+      ...vlcOptionsFor(_source!, _version.effective, debug: debug),
       if (from > Duration.zero) ':start-time=${from.inSeconds}',
     ]);
     _lastPosition = from;
@@ -714,7 +544,7 @@ class PlayerSession extends ChangeNotifier {
     final opened = _controller;
     final Uri? better;
     try {
-      better = await findPicture!(source, _effective);
+      better = await findPicture!(source, _version.effective);
     } on NoPicture {
       if (_controller == opened) _fail('Cette chaîne n’envoie pas d’image.');
       return;
@@ -732,24 +562,22 @@ class PlayerSession extends ChangeNotifier {
   }
 
   void _open(String url, List<String> options) {
-    _started = _progressed = _canUpgrade = _canSeek = _finished = false;
+    _started = _progressed = _canSeek = _finished = false;
     _reported = false;
     _duration = Duration.zero;
     _failure = null;
     _lastShown = null;
     _lastPosition = Duration.zero;
-    _seconds = _still = _stable = _waited = 0;
-    _stalls.clear();
+    _seconds = _still = _waited = 0;
+    _version.startWatching();
     _lastState = null;
-    _audioTracks = _subtitleTracks = const [];
-    _audioTrack = _subtitleTrack = -1;
-    _audioApplied = _subtitlesApplied = false;
     _controller = VlcPlayerController.network(
       url,
       options: VlcPlayerOptions(extras: options),
     )..addListener(_onPlayerChanged);
+    tracks.attach(_controller);
     _startTimer = Timer(
-      _hasSpare && !_delayed ? switchTimeout : startTimeout,
+      _version.hasSpare(_source) && !_delayed ? switchTimeout : startTimeout,
       () => _fail('La $kind ne répond pas.'),
     );
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
@@ -784,7 +612,7 @@ class PlayerSession extends ChangeNotifier {
       _started = true;
       if (!_delayed) onStarted?.call(_channel!);
       if (_muted) _applyVolume();
-      unawaited(_readTracks());
+      unawaited(tracks.refresh());
     }
     _reportVideo();
     // VLC signale la position plusieurs fois par seconde : on ne redessine
@@ -802,7 +630,7 @@ class PlayerSession extends ChangeNotifier {
     onWatched?.call(_channel!);
     _finished = true;
     _still = 0;
-    _canUpgrade = false;
+    _version.canUpgrade = false;
     onPosition?.call(_channel!, null);
     if (next != null) return open(next, keepSize: true);
     _release();
@@ -838,7 +666,7 @@ class PlayerSession extends ChangeNotifier {
     _seconds++;
     // Certaines pistes ne sont connues qu'après quelques secondes.
     if (_seconds == 2 || _seconds == 6 || _seconds % 20 == 0) {
-      unawaited(_readTracks());
+      unawaited(tracks.refresh());
     }
     final position = _controller!.value.position;
     if (position != _lastPosition) {
@@ -848,31 +676,19 @@ class PlayerSession extends ChangeNotifier {
       if (isVideo && !_canSeek) unawaited(_checkSeek());
       if (_seconds % 10 == 0) _savePosition();
       _still = 0;
-      _stable++;
-      final offer =
-          !_canUpgrade &&
-          _shift == null &&
-          _pinned == null &&
-          _quality == StreamQuality.auto &&
-          _stable >= _upgradeAfter &&
-          _nextCeiling(up: true) != null;
-      if (offer) _canUpgrade = true;
+      final offer = _version.onSmooth(_source!, offer: _shift == null);
       if (offer || wasStalled || isVideo && _nearEnd) notifyListeners();
       return;
     }
     // Certains flux n'indiquent jamais de position : rien à en déduire.
     if (!_progressed) return;
     _still++;
-    if (_still == _stallSeconds) journal.add('Image figée');
     if (_still == _stallSeconds) {
-      _stable = 0;
-      _canUpgrade = false;
-      _stalls
-        ..removeWhere((second) => _seconds - second > _stallWindowSeconds)
-        ..add(_seconds);
+      journal.add('Image figée');
+      final tooMany = _version.onStall(_seconds);
       notifyListeners();
-      if (_stalls.length >= _maxStalls) _downgrade();
-    } else if (_still == _longStallSeconds) {
+      if (tooMany) _downgrade();
+    } else if (_still == VersionChoice.longStallSeconds) {
       _downgrade();
     } else if (_still == _deadSeconds) {
       _fail('La diffusion s’est interrompue.');
@@ -880,10 +696,9 @@ class PlayerSession extends ChangeNotifier {
   }
 
   void _downgrade() {
-    if (_quality != StreamQuality.auto || _pinned != null || _delayed) return;
-    final next = _nextCeiling(up: false);
+    if (_delayed) return;
+    final next = _version.downgrade(_source!);
     if (next == null) return;
-    _ceiling = next;
     _restart();
     _setNotice('Connexion lente : qualité ${qualityLabel(next).toLowerCase()}');
     notifyListeners();
@@ -908,14 +723,14 @@ class PlayerSession extends ChangeNotifier {
     journal.add('Échec : $message');
     // La copie est finie ou illisible : le direct, lui, continue.
     if (_delayed) return backToLive();
-    _broken.add(_source!);
-    if (_hasSpare) {
+    _version.reject(_source!);
+    if (_version.hasSpare(_source)) {
       _restart();
       _setNotice('Essai d’une autre version de la $kind');
     } else {
       _failure = message;
       // Une version choisie à la main ne dit rien des autres.
-      if (_pinned == null) onFailed?.call(_channel!);
+      if (!isPinned) onFailed?.call(_channel!);
       _release();
       _dropShift();
       unawaited(WakelockPlus.disable());
@@ -928,6 +743,7 @@ class PlayerSession extends ChangeNotifier {
     _ticker?.cancel();
     final controller = _controller;
     _controller = null;
+    tracks.attach(null);
     if (controller == null) return;
     controller.removeListener(_onPlayerChanged);
     // La vue doit d'abord quitter l'écran : elle écoute encore le lecteur.
@@ -953,6 +769,7 @@ class PlayerSession extends ChangeNotifier {
     _release();
     _dropShift();
     _noticeTimer?.cancel();
+    tracks.dispose();
     unawaited(WakelockPlus.disable());
     super.dispose();
   }

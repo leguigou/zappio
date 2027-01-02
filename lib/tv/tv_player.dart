@@ -10,7 +10,7 @@ import '../screens/player/video_buttons.dart';
 import '../screens/quality_sheet.dart';
 import '../screens/tracks_sheet.dart';
 import '../services/labels.dart';
-import '../services/player_session.dart';
+import '../services/player/player_session.dart';
 import '../theme.dart';
 import '../widgets/programme_widgets.dart';
 import 'tv_widgets.dart';

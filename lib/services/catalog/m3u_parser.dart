@@ -1,6 +1,6 @@
-import '../models/channel.dart';
+import '../../models/channel.dart';
 import 'variants.dart';
-import 'video_check.dart';
+import '../player/video_check.dart';
 
 /// Le contenu fourni n'est pas une playlist exploitable.
 class M3uFormatException implements Exception {

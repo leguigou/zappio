@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/playlist_source.dart';
 import '../scope.dart';
-import '../services/playlist_repository.dart';
 import '../theme.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/sheets.dart';

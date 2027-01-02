@@ -4,7 +4,7 @@ import 'dart:math';
 
 import 'package:xml/xml_events.dart';
 
-import '../models/programme.dart';
+import '../../models/programme.dart';
 
 /// Lit un guide au format XMLTV, compressé (gzip) ou non.
 ///

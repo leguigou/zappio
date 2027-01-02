@@ -8,9 +8,9 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-import '../models/channel.dart';
-import 'device.dart';
-import 'labels.dart';
+import '../../models/channel.dart';
+import '../device.dart';
+import '../labels.dart';
 import 'variants.dart';
 
 /// Annuaire public d'iptv-org : autres noms et logos des chaînes, et flux de

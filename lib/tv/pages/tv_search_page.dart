@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/programme.dart';
 import '../../scope.dart';
 import '../../services/device.dart';
 import '../../services/labels.dart';
-import '../../services/search.dart';
+import '../../services/catalog/search.dart';
 import '../../theme.dart';
 import '../../widgets/brand.dart';
 import '../../widgets/programme_widgets.dart';

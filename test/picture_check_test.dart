@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:zappio/models/channel.dart';
-import 'package:zappio/services/picture_check.dart';
+import 'package:zappio/services/player/picture_check.dart';
 
 /// Un paquet MPEG-TS, complété à 188 octets.
 List<int> _packet(int pid, List<int> payload) => [

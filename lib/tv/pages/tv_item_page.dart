@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/channel.dart';
 import '../../scope.dart';
-import '../../services/catalog.dart';
-import '../../services/video_library.dart';
+import '../../services/catalog/catalog.dart';
+import '../../services/catalog/video_library.dart';
 import '../../theme.dart';
 import '../../widgets/video_widgets.dart';
 import '../tv_widgets.dart';

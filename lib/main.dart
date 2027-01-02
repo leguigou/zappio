@@ -9,13 +9,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'services/availability.dart';
-import 'services/catalog.dart';
-import 'services/channel_index.dart';
+import 'services/catalog/catalog.dart';
+import 'services/catalog/channel_index.dart';
 import 'services/device.dart';
-import 'services/device_link.dart';
-import 'services/diagnostics.dart';
-import 'services/guide.dart';
-import 'services/playlist_repository.dart';
+import 'services/sync/device_link.dart';
+import 'services/player/diagnostics.dart';
+import 'services/guide/guide.dart';
+import 'services/catalog/playlist_repository.dart';
 import 'services/updates.dart';
 
 Future<void> main() async {

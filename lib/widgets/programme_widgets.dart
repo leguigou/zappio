@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../scope.dart';
 import '../models/channel.dart';
 import '../models/programme.dart';
-import '../services/guide.dart';
+import '../services/guide/guide.dart';
 import '../services/labels.dart';
 import '../theme.dart';
 import 'logo_image.dart';

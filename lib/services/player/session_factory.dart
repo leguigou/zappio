@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'availability.dart';
-import 'catalog.dart';
+import '../availability.dart';
+import '../catalog/catalog.dart';
 import 'picture_check.dart';
 import 'player_session.dart';
 import 'time_shift.dart';
@@ -16,8 +16,8 @@ PlayerSession newSession({
   required Directory pauses,
 }) => PlayerSession(
   onOpened: catalog.addRecent,
-  quality: catalog.quality,
-  onQualityChanged: catalog.saveQuality,
+  quality: catalog.user.quality,
+  onQualityChanged: catalog.user.saveQuality,
   debug: catalog.debug,
   findPicture: findPicture,
   onStarted: availability.played,
@@ -25,9 +25,9 @@ PlayerSession newSession({
   isRecorded: isRecorded,
   savedPosition: catalog.positionOf,
   onPosition: catalog.savePosition,
-  savedAudio: catalog.audioChoice,
-  savedSubtitles: catalog.subtitlesChoice,
-  onTracksChosen: catalog.saveTracks,
+  savedAudio: catalog.user.audioChoice,
+  savedSubtitles: catalog.user.subtitlesChoice,
+  onTracksChosen: catalog.user.saveTracks,
   onVideo: catalog.saveDuration,
   onWatched: catalog.addWatched,
   nextOf: (video) => catalog.library.next(video)?.video,

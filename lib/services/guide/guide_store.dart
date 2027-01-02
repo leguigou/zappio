@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:sqlite3/sqlite3.dart';
 
-import '../models/programme.dart';
+import '../../models/programme.dart';
 import 'xmltv_parser.dart';
 
 /// Le guide TV dans une base SQLite. Ce n'est qu'une copie du guide en ligne :

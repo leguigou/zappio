@@ -2,8 +2,9 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../models/channel.dart';
+import '../../models/channel.dart';
 import 'hls.dart';
+import 'stream_request.dart';
 
 const _timeout = Duration(seconds: 10);
 const _maxPlaylist = 4 * 1024 * 1024;
@@ -39,14 +40,9 @@ Future<bool> isRecorded(StreamSource source, {http.Client? client}) async {
     var address = url;
     // La playlist, puis celle d'une qualité.
     for (var step = 0; step < 2; step++) {
-      final request = http.Request(
-        'GET',
-        address,
-      )..headers['User-Agent'] = source.userAgent ?? 'VLC/3.0.21 LibVLC/3.0.21';
-      if (source.referrer != null) {
-        request.headers['Referer'] = source.referrer!;
-      }
-      final response = await web.send(request).timeout(_timeout);
+      final response = await web
+          .send(streamRequest(source, address))
+          .timeout(_timeout);
       final bytes = <int>[];
       await for (final chunk in response.stream.timeout(_timeout)) {
         bytes.addAll(chunk);

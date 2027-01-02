@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'catalog.dart';
+import '../catalog/catalog.dart';
 import 'shared_data.dart';
 
 /// Serveur qui met en relation un téléphone et une télé.

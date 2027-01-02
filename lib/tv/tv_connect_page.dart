@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:qr/qr.dart';
 
-import '../services/device_link.dart';
+import '../services/sync/device_link.dart';
 import '../theme.dart';
 import 'tv_widgets.dart';
 

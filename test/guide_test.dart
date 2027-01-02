@@ -6,10 +6,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zappio/models/channel.dart';
-import 'package:zappio/services/guide.dart';
-import 'package:zappio/services/guide_store.dart';
-import 'package:zappio/services/playlist_repository.dart';
-import 'package:zappio/services/xmltv_parser.dart';
+import 'package:zappio/services/guide/guide.dart';
+import 'package:zappio/services/guide/guide_store.dart';
+import 'package:zappio/services/catalog/playlist_repository.dart';
+import 'package:zappio/services/guide/xmltv_parser.dart';
 
 const _xmltv = '''
 <?xml version="1.0" encoding="UTF-8"?>

@@ -2,18 +2,18 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../models/playlist_source.dart';
 import '../scope.dart';
 import '../models/channel.dart';
-import '../services/catalog.dart';
+import '../services/catalog/catalog.dart';
 import '../services/device.dart';
-import '../services/device_link.dart';
-import '../services/guide.dart';
-import '../services/picture_in_picture.dart';
-import '../services/player_session.dart';
-import '../services/playlist_repository.dart';
-import '../services/session_factory.dart';
+import '../services/sync/device_link.dart';
+import '../services/guide/guide.dart';
+import '../services/player/picture_in_picture.dart';
+import '../services/player/player_session.dart';
+import '../services/player/session_factory.dart';
 import '../services/updates.dart';
-import '../services/video_library.dart';
+import '../services/catalog/video_library.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import 'connect_tv.dart';

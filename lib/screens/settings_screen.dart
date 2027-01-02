@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/playlist_source.dart';
 import '../scope.dart';
-import '../services/catalog.dart';
-import '../services/device_link.dart';
-import '../services/guide.dart';
+import '../services/catalog/catalog.dart';
+import '../services/sync/device_link.dart';
+import '../services/guide/guide.dart';
 import '../services/labels.dart';
-import '../services/playlist_repository.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import '../tv/tv_connect_page.dart';

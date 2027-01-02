@@ -6,9 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:flutter_vlc_player_platform_interface/flutter_vlc_player_platform_interface.dart';
 import 'package:zappio/models/channel.dart';
-import 'package:zappio/services/picture_check.dart';
-import 'package:zappio/services/player_session.dart';
-import 'package:zappio/services/time_shift.dart';
+import 'package:zappio/services/player/picture_check.dart';
+import 'package:zappio/services/player/player_session.dart';
+import 'package:zappio/services/player/track_selection.dart';
+import 'package:zappio/services/player/time_shift.dart';
 
 import 'fake_vlc.dart';
 
@@ -165,15 +166,18 @@ void main() {
     await begin(tester);
     session.open(_tv);
     await started(tester);
-    expect(session.audioTracks.map((t) => t.label), ['Anglais', 'Français']);
-    expect(session.audioTrack, 1);
-    session.selectAudio(session.audioTracks.last);
+    expect(session.tracks.audioTracks.map((t) => t.label), [
+      'Anglais',
+      'Français',
+    ]);
+    expect(session.tracks.audioTrack, 1);
+    session.tracks.selectAudio(session.tracks.audioTracks.last);
     expect(vlc.audioTrack, 2);
 
     // Des sous-titres découverts en cours de lecture.
     vlc.subtitles = {4: 'Track 1 - [French]'};
     await play(tester, 7);
-    session.selectSubtitles(session.subtitleTracks.single);
+    session.tracks.selectSubtitles(session.tracks.subtitleTracks.single);
     expect(vlc.subtitleTrack, 4);
     expect(chosen.last, ('Français', 'Français'));
 
@@ -190,10 +194,10 @@ void main() {
     expect(vlc.subtitleTrack, 10);
 
     // « Aucun » est retenu aussi, et rien ne le contredit ensuite.
-    session.selectSubtitles(null);
+    session.tracks.selectSubtitles(null);
     await play(tester, 7);
     expect(vlc.subtitleTrack, -1);
-    expect(chosen.last.$2, PlayerSession.noSubtitles);
+    expect(chosen.last.$2, TrackSelection.none);
     await finish(tester);
   });
 
@@ -214,7 +218,8 @@ void main() {
     await started(tester);
     await tester.pump();
     expect(vlc.audioTrack, 1);
-    expect(session.hasTracks, isFalse);
+    expect(session.tracks.audioTracks, hasLength(1));
+    expect(session.tracks.subtitleTracks, isEmpty);
     await finish(tester);
   });
 

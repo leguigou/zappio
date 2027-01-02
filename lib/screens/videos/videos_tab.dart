@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/channel.dart';
 import '../../scope.dart';
-import '../../services/video_library.dart';
+import '../../services/catalog/video_library.dart';
 import '../../widgets/brand.dart';
 import '../../widgets/video_widgets.dart';
 import 'video_grid.dart';

@@ -1,5 +1,5 @@
-import '../models/channel.dart';
-import 'labels.dart';
+import '../../models/channel.dart';
+import '../labels.dart';
 
 /// Ce qui occupe une vignette de la bibliothèque : une vidéo, ou une série.
 sealed class LibraryItem {

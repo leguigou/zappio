@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/playlist_source.dart';
 import '../scope.dart';
 import '../models/channel.dart';
-import '../services/guide.dart';
-import '../services/playlist_repository.dart';
+import '../services/guide/guide.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';

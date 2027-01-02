@@ -2,8 +2,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../scope.dart';
-import '../services/catalog.dart';
-import '../services/playlist_repository.dart';
+import '../services/catalog/catalog.dart';
+import '../services/catalog/playlist_repository.dart';
 import '../services/updates.dart';
 import '../widgets/dialogs.dart';
 

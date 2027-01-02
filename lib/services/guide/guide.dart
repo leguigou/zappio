@@ -6,14 +6,13 @@ import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/channel.dart';
-import '../models/programme.dart';
-import 'device.dart';
+import '../../models/channel.dart';
+import '../../models/programme.dart';
+import '../device.dart';
 import 'guide_store.dart';
-import 'search.dart';
-import 'labels.dart';
-import 'playlist_repository.dart';
-import 'variants.dart';
+import '../labels.dart';
+import '../catalog/playlist_repository.dart';
+import '../catalog/variants.dart';
 
 /// Le guide TV : ce qui passe maintenant et ensuite sur les chaînes françaises.
 class Guide extends ChangeNotifier {

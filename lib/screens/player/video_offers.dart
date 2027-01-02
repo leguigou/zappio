@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/channel.dart';
 import '../../scope.dart';
-import '../../services/player_session.dart';
+import '../../services/player/player_session.dart';
 import '../../theme.dart';
 import '../../widgets/short_text.dart';
 

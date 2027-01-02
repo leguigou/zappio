@@ -4,14 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../scope.dart';
-import '../services/device_link.dart';
+import '../services/sync/device_link.dart';
 import '../models/channel.dart';
 import '../screens/diagnostic_sheet.dart';
 import '../screens/playlist_actions.dart';
 import '../screens/settings_screen.dart';
-import '../services/catalog.dart';
-import '../services/guide.dart';
-import '../services/session_factory.dart';
+import '../services/catalog/catalog.dart';
+import '../services/guide/guide.dart';
+import '../services/player/session_factory.dart';
 import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';

@@ -5,7 +5,8 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
-import '../models/channel.dart';
+import '../../models/channel.dart';
+import 'stream_request.dart';
 
 /// Journal de lecture, gardé en mémoire seulement.
 final journal = Journal();
@@ -68,15 +69,8 @@ Future<StreamCheck> checkStream(
     // Playlist, qualité, morceau : trois demandes suffisent.
     for (var step = 1; step <= 3; step++) {
       final watch = Stopwatch()..start();
-      final request = http.Request(
-        'GET',
-        url,
-      )..headers['User-Agent'] = source.userAgent ?? 'VLC/3.0.21 LibVLC/3.0.21';
-      if (source.referrer != null) {
-        request.headers['Referer'] = source.referrer!;
-      }
       final response = await web
-          .send(request)
+          .send(streamRequest(source, url))
           .timeout(const Duration(seconds: 10));
       final bytes = <int>[];
       await for (final chunk in response.stream.timeout(

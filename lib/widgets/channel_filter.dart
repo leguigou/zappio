@@ -1,4 +1,4 @@
-import '../services/catalog.dart';
+import '../services/catalog/catalog.dart';
 import '../services/labels.dart';
 
 /// Un filtre de la liste des chaînes, commun au téléphone et à la télé.

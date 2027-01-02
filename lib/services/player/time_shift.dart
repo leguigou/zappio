@@ -7,10 +7,11 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../models/channel.dart';
-import 'device.dart';
+import '../../models/channel.dart';
+import '../device.dart';
 import 'diagnostics.dart';
 import 'hls.dart';
+import 'stream_request.dart';
 
 /// Garde un direct sur le téléphone pendant une pause.
 ///
@@ -227,17 +228,8 @@ class TimeShift extends ChangeNotifier {
     return bytes.takeBytes();
   }
 
-  Future<http.StreamedResponse> _send(Uri url) async {
-    final request = http.Request('GET', url)
-      ..headers['User-Agent'] = source.userAgent ?? 'VLC/3.0.21 LibVLC/3.0.21';
-    if (source.referrer != null) request.headers['Referer'] = source.referrer!;
-    final response = await _client.send(request).timeout(_timeout);
-    if (response.statusCode != 200) {
-      response.stream.listen(null).cancel().ignore();
-      throw http.ClientException('code ${response.statusCode}', url);
-    }
-    return response;
-  }
+  Future<http.StreamedResponse> _send(Uri url) =>
+      sendStreamRequest(_client, source, url, _timeout);
 
   /// Donne les morceaux à la suite, au rythme où VLC les lit, puis attend les
   /// suivants.

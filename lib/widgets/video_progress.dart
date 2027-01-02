@@ -2,7 +2,7 @@ import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/labels.dart';
-import '../services/player_session.dart';
+import '../services/player/player_session.dart';
 import '../theme.dart';
 
 /// Avancement d'une vidéo enregistrée, à faire glisser pour se déplacer.

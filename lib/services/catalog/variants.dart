@@ -1,5 +1,5 @@
-import '../models/channel.dart';
-import 'labels.dart';
+import '../../models/channel.dart';
+import '../labels.dart';
 
 /// Hauteur d'image correspondant à chaque mention de qualité.
 const _heights = {

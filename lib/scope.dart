@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 
 import 'services/availability.dart';
-import 'services/catalog.dart';
-import 'services/device_link.dart';
-import 'services/guide.dart';
+import 'services/catalog/catalog.dart';
+import 'services/sync/device_link.dart';
+import 'services/guide/guide.dart';
 import 'services/updates.dart';
 
 /// Met [T] à la portée de tous les écrans, redessinés quand il change.

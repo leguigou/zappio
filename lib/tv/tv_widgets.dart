@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../scope.dart';
 import '../models/channel.dart';
 import '../services/labels.dart';
-import '../services/video_library.dart';
+import '../services/catalog/video_library.dart';
 import '../theme.dart';
 import '../widgets/availability_watch.dart';
 import '../widgets/channel_widgets.dart';

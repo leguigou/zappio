@@ -3,8 +3,9 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import '../models/channel.dart';
+import '../../models/channel.dart';
 import 'hls.dart';
+import 'stream_request.dart';
 
 /// Aucune qualité de ce flux ne contient d'image lisible.
 class NoPicture implements Exception {
@@ -76,17 +77,8 @@ class _Probe {
   final http.Client client;
   final StreamSource source;
 
-  Future<http.StreamedResponse> _send(Uri url) async {
-    final request = http.Request('GET', url)
-      ..headers['User-Agent'] = source.userAgent ?? 'VLC/3.0.21 LibVLC/3.0.21';
-    if (source.referrer != null) request.headers['Referer'] = source.referrer!;
-    final response = await client.send(request).timeout(_timeout);
-    if (response.statusCode != 200) {
-      response.stream.listen(null).cancel().ignore();
-      throw http.ClientException('code ${response.statusCode}', url);
-    }
-    return response;
-  }
+  Future<http.StreamedResponse> _send(Uri url) =>
+      sendStreamRequest(client, source, url, _timeout);
 
   Future<(String, Uri)> playlist(Uri url) async {
     final response = await _send(url);

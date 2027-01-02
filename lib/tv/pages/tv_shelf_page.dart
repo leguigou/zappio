@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../scope.dart';
-import '../../services/catalog.dart';
-import '../../services/video_library.dart';
+import '../../services/catalog/catalog.dart';
+import '../../services/catalog/video_library.dart';
 import '../tv_widgets.dart';
 import 'tv_nav.dart';
 import 'tv_rails.dart';

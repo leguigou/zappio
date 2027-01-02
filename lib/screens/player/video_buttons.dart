@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../services/player_session.dart';
+import '../../services/player/player_session.dart';
 
 /// Garde les commandes lisibles sur une image claire.
 const videoShadow = [Shadow(blurRadius: 8, color: Colors.black)];

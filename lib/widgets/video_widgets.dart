@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../scope.dart';
 import '../models/channel.dart';
-import '../services/catalog.dart';
+import '../services/catalog/catalog.dart';
 import '../services/labels.dart';
-import '../services/video_library.dart';
+import '../services/catalog/video_library.dart';
 import '../theme.dart';
 import 'logo_image.dart';
 import 'short_text.dart';

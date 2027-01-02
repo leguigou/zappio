@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/channel.dart';
-import '../../services/catalog.dart';
-import '../../services/video_library.dart';
+import '../../services/catalog/catalog.dart';
+import '../../services/catalog/video_library.dart';
 import '../../theme.dart';
 import 'video_grid.dart';
 import 'video_page.dart';

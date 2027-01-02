@@ -1,12 +1,9 @@
-import '../models/channel.dart';
-import '../models/programme.dart';
-import 'availability.dart';
+import '../../models/channel.dart';
+import '../../models/programme.dart';
+import '../availability.dart';
 import 'catalog.dart';
-import 'guide.dart';
+import '../guide/guide.dart';
 import 'video_library.dart';
-
-/// Une émission et la chaîne où la regarder.
-typedef Broadcast = ({Channel channel, Programme programme});
 
 /// Tout ce qui correspond à une recherche.
 class SearchResults {
