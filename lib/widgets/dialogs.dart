@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/catalog/playlist_repository.dart';
 import '../scope.dart';
 import '../services/device.dart';
 
@@ -139,4 +140,25 @@ class _TextDialogState extends State<_TextDialog> {
       FilledButton(onPressed: _submit, child: Text(widget.action)),
     ],
   );
+}
+
+/// Exécute un chargement et affiche son éventuel échec.
+Future<void> runLoading(
+  BuildContext context,
+  Future<void> Function() action, {
+  String failure = 'La playlist n’a pas pu être chargée.',
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  String error;
+  try {
+    return await action();
+  } on PlaylistException catch (e) {
+    error = e.message;
+  } on Exception catch (e) {
+    debugPrint('Échec de chargement : $e');
+    error = failure;
+  }
+  if (messenger.mounted) {
+    messenger.showSnackBar(SnackBar(content: Text(error)));
+  }
 }

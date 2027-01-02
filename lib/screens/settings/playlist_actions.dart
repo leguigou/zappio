@@ -7,27 +7,6 @@ import '../../services/catalog/playlist_repository.dart';
 import '../../services/updates.dart';
 import '../../widgets/dialogs.dart';
 
-/// Exécute un chargement et affiche son éventuel échec.
-Future<void> runLoading(
-  BuildContext context,
-  Future<void> Function() action, {
-  String failure = 'La playlist n’a pas pu être chargée.',
-}) async {
-  final messenger = ScaffoldMessenger.of(context);
-  String error;
-  try {
-    return await action();
-  } on PlaylistException catch (e) {
-    error = e.message;
-  } on Exception catch (e) {
-    debugPrint('Échec de chargement : $e');
-    error = failure;
-  }
-  if (messenger.mounted) {
-    messenger.showSnackBar(SnackBar(content: Text(error)));
-  }
-}
-
 Future<void> importFromUrl(BuildContext context) async {
   final catalog = context.catalog;
   // Proposée si elle manque ; sinon, on vient en ajouter une autre.

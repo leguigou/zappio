@@ -72,6 +72,7 @@ services → modèles. Les services ne connaissent aucun écran.
 | Dossier ou fichier | Rôle |
 | --- | --- |
 | `lib/main.dart`, `lib/app.dart` | Création des services, puis de l'interface |
+| `lib/app_host.dart` | Démarrage et arrêt communs au téléphone et à la télé |
 | `lib/scope.dart` | Accès des écrans aux services : `context.catalog`, `context.guide`… |
 | `lib/theme.dart` | Couleurs et styles de texte |
 | `lib/models/` | Chaîne, programme, source |

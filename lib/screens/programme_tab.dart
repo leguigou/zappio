@@ -12,7 +12,7 @@ import '../widgets/brand.dart';
 import '../widgets/channel_widgets.dart';
 import '../widgets/programme_widgets.dart';
 import '../widgets/short_text.dart';
-import 'settings/playlist_actions.dart';
+import '../widgets/dialogs.dart';
 
 const _logoWidth = 84.0;
 const _rowHeight = 68.0;

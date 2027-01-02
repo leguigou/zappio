@@ -7,7 +7,6 @@ import '../../theme.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/sheets.dart';
 import '../../widgets/short_text.dart';
-import 'playlist_actions.dart';
 
 /// Ce que l'on peut faire d'une source : la renommer, la préférer, l'enlever.
 Future<void> showSource(

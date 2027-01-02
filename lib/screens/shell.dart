@@ -1,18 +1,13 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../models/playlist_source.dart';
+import '../app_host.dart';
 import '../scope.dart';
 import '../models/channel.dart';
-import '../services/catalog/catalog.dart';
 import '../services/device.dart';
 import '../services/sync/device_link.dart';
-import '../services/guide/guide.dart';
 import '../services/player/picture_in_picture.dart';
 import '../services/player/player_session.dart';
-import '../services/player/session_factory.dart';
-import '../services/updates.dart';
 import '../services/catalog/video_library.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
@@ -50,20 +45,8 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
-  late final Catalog _catalog;
-  late final _session = newSession(
-    catalog: _catalog,
-    availability: context.read()!,
-    pauses: _pauses,
-  );
-
-  /// Dossier temporaire de l'application, où vont les directs en pause.
-  final _pauses = Directory('${Directory.systemTemp.path}/zappio-pauses');
-  late final Guide _guide;
-  late final Updates _updates;
+class _ShellState extends State<Shell> with AppHost {
   late final PictureInPicture _pip;
-  late final AppLifecycleListener _lifecycle;
   final _videos = GlobalKey<NavigatorState>();
   _Tab _tab = _Tab.live;
 
@@ -80,43 +63,22 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
-    _catalog = context.read()!;
-    _guide = context.read()!;
     _link = context.read();
-    _updates = context.read()!;
-    // Reste d'une fermeture brutale pendant une pause.
-    _pauses.delete(recursive: true).ignore();
     _pip = PictureInPicture(
-      _session,
+      session,
       // Un panneau ouvert masquerait la vidéo dans la petite fenêtre.
       onEnter: () => Navigator.of(context).popUntil((r) => r.isFirst),
     );
-    _catalog.addListener(_applyDebug);
-    _catalog.addListener(_startGuide);
-    // L'application peut rester ouverte plusieurs jours.
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        _catalog.refreshIfOld().ignore();
-        _link?.start();
-      },
-      onHide: () => _link?.pause(),
-    );
-    // Sans réseau, on cherchera au prochain lancement.
-    _updates.check().ignore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      runLoading(context, _loadPlaylist);
-      _stopLinks = listenLinks(_openLink);
+      if (mounted) _stopLinks = listenLinks(_openLink);
     });
   }
 
-  /// La dernière playlist utilisée, ou celle par défaut au premier lancement.
-  Future<void> _loadPlaylist() async {
-    await _catalog.restore();
-    if (mounted) _link?.start();
-    if (_catalog.playlist == null) await _catalog.importUrl(defaultPlaylist);
-    _catalog.refreshIfOld().ignore();
-  }
+  @override
+  void startLink() => _link?.start();
+
+  @override
+  void onHide() => _link?.pause();
 
   /// Le QR code d'une télé vient d'être scanné.
   void _openLink(Uri uri) {
@@ -126,32 +88,16 @@ class _ShellState extends State<Shell> {
     connectTv(context, link, invite).ignore();
   }
 
-  void _applyDebug() => _session.debug = _catalog.debug;
-
-  /// Inutile de télécharger le guide avant d'avoir des chaînes.
-  void _startGuide() {
-    if (_catalog.playlist == null) return;
-    _guide
-      ..follow(_catalog.channels)
-      ..start();
-  }
-
   @override
   void dispose() {
     _stopLinks?.call();
     _link?.stop();
-    _catalog
-      ..removeListener(_startGuide)
-      ..removeListener(_applyDebug);
-    _guide.stop();
-    _lifecycle.dispose();
     _pip.dispose();
-    _session.dispose();
     super.dispose();
   }
 
   void _goTo(_Tab tab) {
-    _session.setMode(PlayerMode.mini);
+    session.setMode(PlayerMode.mini);
     setState(() {
       _tab = tab;
       _showsRecents = _searching = false;
@@ -160,7 +106,7 @@ class _ShellState extends State<Shell> {
 
   void _play(Channel channel, {bool fromStart = false}) {
     FocusManager.instance.primaryFocus?.unfocus();
-    _session.open(channel, fromStart: fromStart);
+    session.open(channel, fromStart: fromStart);
   }
 
   /// L'onglet Vidéos, ramené à son accueil.
@@ -180,7 +126,7 @@ class _ShellState extends State<Shell> {
 
   /// La recherche, unique, passe devant le lecteur s'il est ouvert.
   void _openSearch() {
-    _session.setMode(PlayerMode.mini);
+    session.setMode(PlayerMode.mini);
     setState(() => _searching = true);
   }
 
@@ -191,10 +137,10 @@ class _ShellState extends State<Shell> {
 
   /// Retour : plein écran, puis page de lecture, puis accueil, puis sortie.
   void _back() {
-    if (_session.mode == PlayerMode.fullscreen) {
-      _session.setMode(PlayerMode.expanded);
-    } else if (_session.mode == PlayerMode.expanded) {
-      _session.setMode(PlayerMode.mini);
+    if (session.mode == PlayerMode.fullscreen) {
+      session.setMode(PlayerMode.expanded);
+    } else if (session.mode == PlayerMode.expanded) {
+      session.setMode(PlayerMode.mini);
     } else if (_searching) {
       final found = _found.currentState!;
       found.canPop() ? found.pop() : _closeSearch();
@@ -208,22 +154,22 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_catalog, _session]),
+    listenable: Listenable.merge([catalog, session]),
     builder: (context, _) {
-      if (_catalog.playlist == null) return const _Welcome();
-      final current = _session.channel;
+      if (catalog.playlist == null) return const _Welcome();
+      final current = session.channel;
       // Sans vidéo, l'onglet n'aurait rien à montrer.
       final tabs = [
         for (final tab in _Tab.values)
-          if (tab != _Tab.videos || _catalog.library.videos.isNotEmpty) tab,
+          if (tab != _Tab.videos || catalog.library.videos.isNotEmpty) tab,
       ];
       if (!tabs.contains(_tab)) _tab = _Tab.live;
       final fullscreen =
-          _session.mode == PlayerMode.fullscreen || _session.inPictureInPicture;
-      final showsMini = current != null && _session.mode == PlayerMode.mini;
+          session.mode == PlayerMode.fullscreen || session.inPictureInPicture;
+      final showsMini = current != null && session.mode == PlayerMode.mini;
       return PopScope(
         canPop:
-            _session.mode == PlayerMode.mini &&
+            session.mode == PlayerMode.mini &&
             _tab == _Tab.live &&
             !_showsRecents &&
             !_searching,
@@ -259,7 +205,7 @@ class _ShellState extends State<Shell> {
                             LiveTab(
                               onPlay: _play,
                               onExplore: () => _goTo(
-                                _catalog.channels.isEmpty
+                                catalog.channels.isEmpty
                                     ? _Tab.videos
                                     : _Tab.channels,
                               ),
@@ -296,7 +242,7 @@ class _ShellState extends State<Shell> {
                         navigator: _found,
                         onPlay: _play,
                         onShowChannels: (query) {
-                          _catalog
+                          catalog
                             ..clearFilters()
                             ..search(query);
                           _goTo(_Tab.channels);
@@ -306,15 +252,15 @@ class _ShellState extends State<Shell> {
                   ],
                 ),
               ),
-              if (_catalog.loading)
+              if (catalog.loading)
                 const SafeArea(child: LinearProgressIndicator(minHeight: 3)),
               if (current != null)
                 PlayerPanel(
-                  session: _session,
+                  session: session,
                   onSearch: _openSearch,
                   onPictureInPicture: _pip.enter,
                   onDiagnostic: () =>
-                      showDiagnostic(context, _session, _updates.installedName),
+                      showDiagnostic(context, session, updates.installedName),
                 ),
             ],
           ),

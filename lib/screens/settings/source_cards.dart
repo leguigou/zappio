@@ -8,6 +8,7 @@ import '../../theme.dart';
 import 'playlist_actions.dart';
 import 'settings_tiles.dart';
 import 'source_sheet.dart';
+import '../../widgets/dialogs.dart';
 
 /// Ce que les sources donnent ensemble, et de quoi en ajouter.
 class ImportCard extends StatelessWidget {

@@ -1,18 +1,13 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app_host.dart';
 import '../scope.dart';
 import '../services/sync/device_link.dart';
 import '../models/channel.dart';
 import '../screens/player/diagnostic_sheet.dart';
 import '../screens/settings/playlist_actions.dart';
 import '../screens/settings/settings_screen.dart';
-import '../services/catalog/catalog.dart';
-import '../services/guide/guide.dart';
-import '../services/player/session_factory.dart';
-import '../services/updates.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import 'pages/tv_channels_page.dart';
@@ -51,17 +46,7 @@ class TvShell extends StatefulWidget {
   State<TvShell> createState() => _TvShellState();
 }
 
-class _TvShellState extends State<TvShell> implements TvNav {
-  final _pauses = Directory('${Directory.systemTemp.path}/zappio-pauses');
-  late final Catalog _catalog;
-  late final _session = newSession(
-    catalog: _catalog,
-    availability: context.read()!,
-    pauses: _pauses,
-  );
-  late final Guide _guide;
-  late final Updates _updates;
-  late final AppLifecycleListener _lifecycle;
+class _TvShellState extends State<TvShell> with AppHost implements TvNav {
   final _menu = {for (final s in _Section.values) s: FocusNode()};
   final _player = GlobalKey<TvPlayerState>();
   _Section _section = _Section.live;
@@ -81,53 +66,28 @@ class _TvShellState extends State<TvShell> implements TvNav {
   @override
   void initState() {
     super.initState();
-    _catalog = context.read()!;
-    _guide = context.read()!;
     _link = context.read();
-    _updates = context.read()!;
-    _pauses.delete(recursive: true).ignore();
-    _catalog.addListener(_onCatalog);
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        _catalog.refreshIfOld().ignore();
-        // Une télé reste souvent allumée des semaines.
-        _updates.check().ignore();
-        _link?.start();
-      },
-      // La touche Accueil de la télécommande ne doit pas laisser le son.
-      onHide: () {
-        _closePlayer();
-        _link?.start();
-      },
-    );
-    _updates.check().ignore();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) runLoading(context, _load);
-    });
   }
 
-  Future<void> _load() async {
-    await _catalog.restore();
-    // Après la lecture des données de la télé, que l'envoi du téléphone complète.
-    _link?.start();
-    if (_catalog.playlist == null) await _catalog.importUrl(defaultPlaylist);
-    _catalog.refreshIfOld().ignore();
+  @override
+  void startLink() => _link?.start();
+
+  @override
+  void onResume() {
+    super.onResume();
+    // Une télé reste souvent allumée des semaines.
+    updates.check().ignore();
   }
 
-  void _onCatalog() {
-    if (_catalog.playlist == null) return;
-    _session.debug = _catalog.debug;
-    _guide
-      ..follow(_catalog.channels)
-      ..start();
+  /// La touche Accueil de la télécommande ne doit pas laisser le son.
+  @override
+  void onHide() {
+    _closePlayer();
+    startLink();
   }
 
   @override
   void dispose() {
-    _catalog.removeListener(_onCatalog);
-    _guide.stop();
-    _lifecycle.dispose();
-    _session.dispose();
     for (final node in _menu.values) {
       node.dispose();
     }
@@ -178,18 +138,18 @@ class _TvShellState extends State<TvShell> implements TvNav {
   }) {
     _beforePlayer = _focused;
     _list = list;
-    _session.open(channel, fromStart: fromStart);
+    session.open(channel, fromStart: fromStart);
   }
 
   void _zap(int step) {
-    final index = _list.indexWhere((c) => c.key == _session.channel?.key);
+    final index = _list.indexWhere((c) => c.key == session.channel?.key);
     if (index < 0 || _list.length < 2) return;
-    _session.open(_list[(index + step) % _list.length]);
+    session.open(_list[(index + step) % _list.length]);
   }
 
   void _closePlayer() {
-    if (_session.channel == null) return;
-    _session.close();
+    if (session.channel == null) return;
+    session.close();
     // Le téléphone prend peut-être la suite.
     _link?.start();
     _restore(_beforePlayer);
@@ -197,7 +157,7 @@ class _TvShellState extends State<TvShell> implements TvNav {
 
   /// Retour : lecteur, puis page ouverte, puis menu, puis sortie.
   void _back() {
-    if (_session.channel != null) {
+    if (session.channel != null) {
       if (!(_player.currentState?.back() ?? false)) _closePlayer();
     } else if (_pages.isNotEmpty) {
       final closed = _pages.last;
@@ -212,10 +172,10 @@ class _TvShellState extends State<TvShell> implements TvNav {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_catalog, _session]),
+    listenable: Listenable.merge([catalog, session]),
     builder: (context, _) {
-      final playing = _session.channel != null;
-      if (_section == _Section.videos && _catalog.library.videos.isEmpty) {
+      final playing = session.channel != null;
+      if (_section == _Section.videos && catalog.library.videos.isEmpty) {
         _section = _Section.live;
       }
       return PopScope(
@@ -235,7 +195,7 @@ class _TvShellState extends State<TvShell> implements TvNav {
                 maintainState: true,
                 child: ExcludeFocus(excluding: playing, child: _buildBrowser()),
               ),
-              if (_catalog.loading && !playing)
+              if (catalog.loading && !playing)
                 const Align(
                   alignment: Alignment.topCenter,
                   child: LinearProgressIndicator(minHeight: 3),
@@ -243,11 +203,11 @@ class _TvShellState extends State<TvShell> implements TvNav {
               if (playing)
                 TvPlayer(
                   key: _player,
-                  session: _session,
+                  session: session,
                   onZap: _zap,
                   onClose: _closePlayer,
                   onDiagnostic: () =>
-                      showDiagnostic(context, _session, _updates.installedName),
+                      showDiagnostic(context, session, updates.installedName),
                 ),
             ],
           ),
@@ -282,7 +242,7 @@ class _TvShellState extends State<TvShell> implements TvNav {
           // Les rangées débordent pour l'élément agrandi, mais ne doivent pas
           // défiler par-dessus le menu.
           child: ClipRect(
-            child: _catalog.playlist == null
+            child: catalog.playlist == null
                 ? const _TvWelcome()
                 : Stack(
                     fit: StackFit.expand,
@@ -327,7 +287,7 @@ class _TvShellState extends State<TvShell> implements TvNav {
       spacing: 10,
       children: [
         for (final section in _Section.values)
-          if (section != _Section.videos || _catalog.library.videos.isNotEmpty)
+          if (section != _Section.videos || catalog.library.videos.isNotEmpty)
             TvButton(
               focusNode: _menu[section],
               autofocus: section == _Section.live,
